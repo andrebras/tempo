@@ -11,6 +11,11 @@ All notable changes to Tempo are listed here. The format follows
 - On the page, Cmd+Enter in the note (Ctrl+Enter on Linux and Windows) sends, as in the
   Herdr panel: the answer when an option is picked, else the note as a request for more
   context, else nothing. Plain Enter still starts a new line.
+- `tempo answer --version N` answers only if the question is still at version N, as the
+  page does. If Claude reworded it since, the answer is refused ("Q1 changed since you
+  looked at it") and the command exits with code 2, so a letter never lands on an option
+  you didn't see. Tools that show a question and then answer it, such as the Herdr panel,
+  use it.
 
 ## [0.13.4] - 2026-11-14
 
