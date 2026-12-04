@@ -21,9 +21,12 @@ from tempo.store import Entry, Moves, Question, QuestionError, Questions, Store,
 from tempo.tui.text import Line, rich, wrap
 
 PANELS = ("projects", "questions", "detail")
-# Lowercase letters that move around, so they can't also pick an option: options with
-# these letters are picked with Shift (Shift+h for option h). Shift+letter always works.
-BOUND = set("hjklqrs")
+# Lowercase letters that move around or act, so they can't also pick an option: options
+# with these letters are picked with Shift (Shift+h for option h). Shift+letter always works.
+BOUND = set("hjklqrsx")
+# The modes that type text on the bottom line: a note for an answer, a follow-up, or a
+# note for a dismissal.
+TYPING = ("note", "reply", "dismiss")
 # Below this width the screen shows one panel at a time.
 NARROW = 60
 # The modes of the Settings view: the projects, picking the one to merge into, and y/n.
@@ -34,6 +37,10 @@ DESCRIBE = {
     "reword": "Claude reworded the question",
     "followup": "You asked for more",
     "answer": "You answered",
+    # A question closed without an answer, by the user or by Claude (cli.closed_label).
+    "dismissed": "You dismissed the question",
+    "withdrawn": "Claude withdrew the question",
+    "reopened": "Reopened",
 }
 
 
@@ -70,8 +77,8 @@ class Board:
 
     With sidebar set, it is the compact view for a narrow pane beside Claude's (`tempo tui
     --sidebar`): the list of questions, or one question opened over it. With question set,
-    it shows only that question, and closes once it is answered or followed up, or on h or
-    Esc: the view a tmux popup opens.
+    it shows only that question, and closes once it is answered, followed up or dismissed,
+    or on h or Esc: the view a tmux popup opens.
 
     opener, when set, opens a question somewhere else, such as a tmux popup; it returns
     False when it couldn't, and the sidebar then stays on its list and says so. Without
@@ -111,8 +118,8 @@ class Board:
         self.number: int | None = None
         self.question: Question | None = None
         self.focus = "questions"
-        # "normal", "help", "note" (an answer waiting for Enter), "reply", or one of
-        # SETTINGS.
+        # "normal", "help", "note" (an answer waiting for Enter), "reply", "dismiss" (a
+        # dismissal waiting for Enter), or one of SETTINGS.
         self.mode = "normal"
         self.letter = ""
         # The version of the question the option was picked on, so an answer to a wording
@@ -247,7 +254,7 @@ class Board:
         if self.mode == "help":
             self.mode = "normal"
             return True
-        if self.mode in ("note", "reply"):
+        if self.mode in TYPING:
             self._type(key)
             return True
         self.message = None
@@ -280,6 +287,9 @@ class Board:
         elif key == "r":
             if self._selected():
                 self.mode, self.typed, self.at, self.target = "reply", "", 0, self._here()
+        elif key == "x":
+            if self._selected():
+                self.mode, self.typed, self.at, self.target = "dismiss", "", 0, self._here()
         elif len(key) == 1 and key.lower() in string.ascii_lowercase and key not in BOUND:
             self._pick(key.lower())
         return True
@@ -396,7 +406,7 @@ class Board:
         """Pasted text: added to the note or follow-up being written, newlines and all.
         Anywhere else it is ignored, so a paste never acts as keys: a letter in it would
         pick an option, and a newline would send."""
-        if self.mode in ("note", "reply"):
+        if self.mode in TYPING:
             self._insert("".join(char for char in text if char == "\n" or char.isprintable()))
         elif self.mode == "normal":
             self.message = ("Paste into a note (e after picking) or a follow-up (r).", "error")
@@ -443,6 +453,8 @@ class Board:
         elif key == "enter":
             if self.mode == "note":
                 self.answer(self.letter, self.typed)
+            elif self.mode == "dismiss":
+                self.dismiss(self.typed)
             else:
                 self.reply(self.typed)
         elif key == "backspace" and self.at:
@@ -547,6 +559,16 @@ class Board:
 
         self._save(save)
 
+    def dismiss(self, note: str) -> None:
+        """Close the selected question without an answer as `tempo dismiss` does, with the
+        note for Claude if any, then move on to the next, as after an answer."""
+
+        def save() -> str:
+            question = self.store.dismiss(*self._target(), note)
+            return "Dismissed %s. It is archived; Claude will be told." % question["label"]
+
+        self._save(save)
+
     def _here(self) -> tuple[str, int] | None:
         return (self.project, self.number) if self.number is not None else None
 
@@ -583,9 +605,12 @@ def detail_lines(question: Question, width: int) -> list[Line]:
     """The Detail panel's text for a question, as the page shows it: where it is, its
     title, goal and facts, context, lettered options with the recommended one marked, the
     latest answer, and its thread."""
-    from tempo.cli import open_for
+    from tempo.cli import closed_label, open_for
 
-    about = [question["project"], question["label"], question["status"]]
+    dismissed = question.get("dismissed")
+    closed = closed_label(dismissed["author"]) if dismissed else None
+    status = {"withdrawn": "withdrawn by Claude"}.get(closed or "", closed or question["status"])
+    about = [question["project"], question["label"], status]
     if question["version"] > 1:
         about.append("reworded (version %d)" % question["version"])
     lines: list[Line] = [[(" · ".join(about), "dim")]]
@@ -607,21 +632,46 @@ def detail_lines(question: Question, width: int) -> list[Line]:
         lines += wrap(spans, width, rest="    ")
     answer = question["answer"]
     if answer:
-        reopened = question["status"] == "open"
+        # Reopened, or dismissed since: the answer no longer stands.
+        reopened = question["status"] == "open" or dismissed
         label = "Your previous answer: " if reopened else "Your answer: "
         lines += [[], *wrap([(label, "bold"), (_chosen(question, answer), "")], width)]
+    if dismissed and closed:
+        lines += [[], *wrap([(status[0].upper() + status[1:], "bold")], width)]
+        if dismissed["body"]:
+            lines += wrap([("Note: ", "bold"), (dismissed["body"], "")], width)
     lines += [[], [("Thread", "heading")]]
     lines.append([("Asked %s" % local_time(question["versions"][0]["created_at"]), "dim")])
-    for entry in question["entries"]:
-        meta = "%s · version %d · %s" % (
-            DESCRIBE.get(entry["kind"], entry["kind"]),
-            entry["version"],
-            local_time(entry["created_at"]),
-        )
-        lines += wrap([(meta, "dim")], width)
-        body = "\n".join(part for part in (_chosen(question, entry, False), entry["body"]) if part)
+    for stamp, kind, version, body in _thread(question):
+        meta = [DESCRIBE.get(kind, kind)]
+        meta += ["version %d" % version] if version else []
+        lines += wrap([(" · ".join([*meta, local_time(stamp)]), "dim")], width)
         lines += [[("  ", ""), *line] for line in rich(body, width - 2)]
     return lines
+
+
+def _thread(question: Question) -> list[tuple[str, str, int, str]]:
+    """The thread in time order, as (time, kind, version, text): the entries, and each
+    dismissal or withdrawal with its reopening, as `tempo show` lists them. A reopening
+    has no version (0)."""
+    from tempo.cli import closed_label
+
+    thread = [
+        (
+            entry["created_at"],
+            entry["kind"],
+            entry["version"],
+            "\n".join(part for part in (_chosen(question, entry, False), entry["body"]) if part),
+        )
+        for entry in question["entries"]
+    ]
+    for dismissal in question.get("dismissals") or []:
+        kind = closed_label(dismissal["author"]) or "dismissed"
+        thread.append((dismissal["created_at"], kind, dismissal["version"], dismissal["body"]))
+        if dismissal["reopened_at"]:
+            thread.append((dismissal["reopened_at"], "reopened", 0, ""))
+    # Stable, so entries made the same second keep their order.
+    return sorted(thread, key=lambda item: item[0])
 
 
 def _chosen(question: Question, entry: Entry, note: bool = True) -> str:

@@ -173,7 +173,7 @@ leaves the list once its folders are gone; folders in the system's temporary fol
 The full-screen terminal view; its panels and keys are in the
 [README](../README.md#without-tmux-tempo-tui). `--project NAME` starts on another project,
 `--sidebar` is the compact view for a narrow pane, and `--question N` shows only that question
-and closes once it is answered. That one-question view is what the sidebar's popup shows: a
+and closes once it is answered or dismissed. That one-question view is what the sidebar's popup shows: a
 drag copies the question's text, so outside tmux the terminal's own selection needs Shift
 (Option in Terminal and iTerm2).
 
@@ -225,7 +225,7 @@ and `»` the one to start with.
 | --- | --- |
 | `j` `k` | Move between questions |
 | `h` `l` | Show another project's questions |
-| `Enter` | Open the question in a popup: a letter answers, `r` asks for more, `Esc` closes |
+| `Enter` | Open the question in a popup: a letter answers, `r` asks for more, `x` dismisses it, `Esc` closes |
 | `g` | Go to the project's Claude pane |
 | `s`, `?` | Settings, and the keys |
 | `q` | Close this sidebar |

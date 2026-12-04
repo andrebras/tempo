@@ -128,7 +128,7 @@ narrow column with the open questions of its project, grouped by goal. `tempo si
 | --- | --- |
 | `j` `k` | Move between questions |
 | `h` `l` | Show another project's questions (it only browses) |
-| `Enter` | Open the question in a popup: a letter answers (the list itself never does), `r` asks Claude for more, `h` or `Esc` closes it |
+| `Enter` | Open the question in a popup: a letter answers (the list itself never does), `r` asks Claude for more, `x` dismisses it, `h` or `Esc` closes it |
 | `g` | Go to the project's Claude pane, in whichever tmux session it is |
 | `s`, `?` | Settings, and the keys |
 | `q` | Close this sidebar |
@@ -156,8 +156,9 @@ options and its thread.
 | `j` `k`, `↓` `↑` | Move to the next or previous project or question; in Detail, scroll |
 | `h` `l`, `←` `→`, `Tab` `Shift-Tab` | Go to the previous or next panel |
 | `Enter` | Go from Projects to Questions, and from Questions to Detail |
-| `a`, `b`, `c`… | Answer with that option, with an optional note on the bottom line: `Enter` sends, `Esc` cancels. Use Shift (`A`, `B`…) for options `h`, `j`, `k`, `l`, `q`, `r` and `s` |
+| `a`, `b`, `c`… | Answer with that option, with an optional note on the bottom line: `Enter` sends, `Esc` cancels. Use Shift (`A`, `B`…) for options `h`, `j`, `k`, `l`, `q`, `r`, `s` and `x` |
 | `r` | Ask Claude for more (a follow-up): type it on the bottom line, `Enter` sends, `Esc` cancels |
+| `x` | Dismiss the question: close it without an answer because it no longer matters. An optional note for Claude goes on the bottom line, `Enter` sends, `Esc` cancels. It moves to Archived and Claude is told, as `tempo dismiss` does |
 | `←` `→`, `Home` `End` (or `Ctrl-a` `Ctrl-e`) | While typing a note or follow-up, move the cursor; `Backspace` and `Delete` remove the character before or under it |
 | `s` | Open Settings, to see and merge projects; `Esc` goes back |
 | `PgDn` `PgUp`, `Ctrl-d` `Ctrl-u` | Scroll the detail by a page |
