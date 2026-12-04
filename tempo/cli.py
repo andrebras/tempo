@@ -129,6 +129,16 @@ def _change_commands(commands: argparse._SubParsersAction[argparse.ArgumentParse
     context.add_argument("--project")
     context.set_defaults(run=run_context)
 
+    withdraw = commands.add_parser(
+        "withdraw", help="Close a question of yours that no longer matters, saying why"
+    )
+    withdraw.add_argument("number", type=_number)
+    withdraw.add_argument(
+        "--note", required=True, help="Why it no longer matters; the user reads it"
+    )
+    withdraw.add_argument("--project")
+    withdraw.set_defaults(run=run_withdraw)
+
     reword = commands.add_parser("reword", help="Save a new version of a question")
     reword.add_argument("number", type=_number)
     reword.add_argument("--note", required=True, help="Why it was reworded, shown in the thread")
@@ -386,7 +396,7 @@ def run_list(args: argparse.Namespace) -> None:
         print("No %s questions." % args.status)
     for question in questions:
         facts = [
-            "dismissed" if question["dismissed"] else question["status"],
+            closed_label(question["dismissed_by"]) or question["status"],
             "v%d" % question["version"],
         ]
         if question["goal"]:
@@ -405,6 +415,11 @@ def run_list(args: argparse.Namespace) -> None:
                 question["title"],
             )
         )
+
+
+def run_withdraw(args: argparse.Namespace) -> None:
+    question = _store().withdraw(_project(args.project), args.number, args.note)
+    print("Withdrew %s. It is archived; the user can reopen it." % question["label"])
 
 
 def run_context(args: argparse.Namespace) -> None:
@@ -1747,8 +1762,15 @@ def open_for(created_at: str) -> str:
     return "open 1 minute"
 
 
+def closed_label(author: str | None) -> str | None:
+    """What a question closed without an answer is called: dismissed by the user, or
+    withdrawn by Claude. None while it isn't closed that way."""
+    return {"user": "dismissed", "claude": "withdrawn"}.get(author or "")
+
+
 def format_question(question: Question) -> str:
-    status = "dismissed" if question["dismissed"] else question["status"]
+    dismissed = question["dismissed"]
+    status = closed_label(dismissed["author"] if dismissed else None) or question["status"]
     facts = [status, "version %d" % question["version"], describe_goal(question)]
     if question["status"] == "open":
         facts += ["quick"] if question["quick"] else []
@@ -1786,10 +1808,11 @@ def format_question(question: Question) -> str:
         thread.append(
             (
                 dismissal["created_at"],
-                "- %s %s dismissed (v%d): %s"
+                "- %s %s %s (v%d): %s"
                 % (
                     dismissal["created_at"],
                     dismissal["author"],
+                    closed_label(dismissal["author"]),
                     dismissal["version"],
                     dismissal["body"],
                 ),

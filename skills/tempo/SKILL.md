@@ -148,5 +148,10 @@ was updated, with its number linked to it (the plain number with the page off).
   stays quick. Add `--start-here "unlocks …"` or `--no-start-here` to move the mark
   (`tempo goal <number> --no-start-here` alone keeps the goal); `tempo goal <number> ""`
   removes the goal. A new goal drops the mark.
+- `tempo withdraw <number> --note "why"` closes one of your open questions that no longer
+  matters: you found the answer, the plan changed, or another question settled it. It moves
+  to Archived, marked withdrawn with your reason, and the user can reopen it. Withdraw only
+  what is truly settled or obsolete, never a choice the user still has to make, and say in
+  chat which questions you withdrew and why.
 - Answered questions move to Archived by themselves 7 days after their latest answer.
   `tempo archive` archives all of the project's answered questions at once.

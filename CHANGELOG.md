@@ -14,6 +14,9 @@ All notable changes to Tempo are listed here. The format follows
   question and doesn't ask it again. A dismissed question can be reopened like an answered
   one. Dismissals are kept in a table of their own, so a session still running an older
   Tempo keeps working with the database.
+- `tempo withdraw N --note "why"` lets Claude close one of its own open questions that no
+  longer matters, with the reason. It moves to Archived, marked withdrawn, and you can
+  reopen it.
 
 ## [0.14.0] - 2026-11-30
 

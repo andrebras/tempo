@@ -14,6 +14,7 @@ Commands for Claude:
 | `tempo list` | List the open questions. `--status answered`, `archived` or `all` lists others; `--all-projects` lists every project's |
 | `tempo show <n>` | Show one question with its thread (`<n>` may be a code such as `12b`) |
 | `tempo context <n> "…"` | Add context to a question |
+| `tempo withdraw <n> --note "…"` | Close an open question that no longer matters, saying why. It moves to Archived, marked withdrawn with the reason; the user can reopen it |
 | `tempo reword <n> --note "…"` | Save a new version of a question; reopens it if it was answered |
 | `tempo goal <n> "…"` | Set a question's goal (`""` removes it). `--start-here "…"`, `--no-start-here` |
 | `tempo archive` | Archive the answered questions now (they also archive by themselves 7 days after their latest answer) |
