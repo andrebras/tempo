@@ -242,6 +242,11 @@ def _reopen(request: Handler, store: Store, args: list[str], body: dict[str, Any
     request._handle(lambda: store.reopen(project, _int(number)))
 
 
+def _dismiss(request: Handler, store: Store, args: list[str], body: dict[str, Any]) -> None:
+    project, number = args
+    request._handle(lambda: store.dismiss(project, _int(number), _text(body, "note", "")))
+
+
 def _rename(request: Handler, store: Store, args: list[str], body: dict[str, Any]) -> None:
     (old,) = args
     request._save_setting(store, lambda: {"moved": store.rename_project(old, _text(body, "name"))})
@@ -265,6 +270,7 @@ ROUTES: list[tuple[str, tuple[str | None, ...], Run]] = [
     ("POST", ("api", "questions", ANY, ANY, "answer"), _answer),
     ("POST", ("api", "questions", ANY, ANY, "followup"), _follow_up),
     ("POST", ("api", "questions", ANY, ANY, "reopen"), _reopen),
+    ("POST", ("api", "questions", ANY, ANY, "dismiss"), _dismiss),
     ("POST", ("api", "projects", ANY, "rename"), _rename),
     ("POST", ("api", "settings", "page"), _start_page),
 ]

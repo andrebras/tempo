@@ -50,7 +50,7 @@ globalThis.document = { createElement: (tag) => new Element(tag) };
 const {
   rich, inline, openFor, joinNotice, mergeNotice, mergeQuestion, mergeForm, serverChanged, renderFolders, chipProjects,
   pathParts, projectRow, noteOpened, questionFresh, keptDraft, renderQuestion, renderSessions, rewordNotice, state,
-  isSendKey, submitAction,
+  isSendKey, submitAction, closedLabel, renderThread,
 } = require("../tempo/page.js");
 
 // A compact picture of a node tree: text as strings, elements as [TAG, ...children].
@@ -312,7 +312,7 @@ const openQuestion = (extra = {}) => ({
   goal: null, start_here: null, context: "We need to pick one.", answer: null, recommended: null,
   options: [{ letter: "a", text: "Left" }, { letter: "b", text: "Right" }],
   versions: [{ created_at: day(1), options: [] }, { created_at: day(2), options: [] }],
-  entries: [], created_at: day(1), ...extra,
+  entries: [], dismissed: null, dismissals: [], created_at: day(1), ...extra,
 });
 
 test("a pick made on an older wording is dropped; the note stays", () => {
@@ -336,10 +336,10 @@ test("a reword while the user is answering says what was kept and what was clear
 test("while an answer is being sent, a redraw keeps the buttons disabled", () => {
   const buttons = () => all(renderQuestion(openQuestion(), { text: "", choice: "a", version: 2 }), "BUTTON")
     .map((button) => [button.textContent, "disabled" in button.attributes]);
-  assert.deepEqual(buttons(), [["Send answer", false], ["Ask for more context", false]]);
+  assert.deepEqual(buttons(), [["Send answer", false], ["Ask for more context", false], ["Dismiss", false]]);
   state.sending = "demo/1";
   try {
-    assert.deepEqual(buttons(), [["Send answer", true], ["Ask for more context", true]]);
+    assert.deepEqual(buttons(), [["Send answer", true], ["Ask for more context", true], ["Dismiss", true]]);
   } finally {
     state.sending = null;
   }
@@ -364,4 +364,50 @@ test("the send key answers with an option picked, else asks for more with a note
   assert.equal(submitAction({ pick: undefined, note: "Why not both?", sending: false }), "more");
   assert.equal(submitAction({ pick: undefined, note: "  \n ", sending: false }), null);
   assert.equal(submitAction({ pick: "a", note: "x", sending: true }), null);
+});
+
+// A question closed without an answer: dismissed by the user or withdrawn by Claude.
+const dismissal = (author, body, extra = {}) => ({
+  author, body, version: 2, created_at: day(3), reopened_at: null, ...extra,
+});
+
+test("a closed question is called dismissed or withdrawn, from the list or the full question", () => {
+  assert.equal(closedLabel({ dismissed: true, dismissed_by: "user" }), "Dismissed");
+  assert.equal(closedLabel({ dismissed: true, dismissed_by: "claude" }), "Withdrawn by Claude");
+  assert.equal(closedLabel({ dismissed: false, dismissed_by: null }), null);
+  assert.equal(closedLabel(openQuestion({ dismissed: dismissal("claude", "Done already") })), "Withdrawn by Claude");
+  assert.equal(closedLabel(openQuestion()), null);
+});
+
+test("a dismissed question shows why, offers only Reopen, and waits on no one", () => {
+  const closed = dismissal("user", "Not needed any more");
+  const question = openQuestion({ status: "archived", dismissed: closed, dismissals: [closed], waiting: "sent" });
+  const page = renderQuestion(question, { text: "", choice: null, version: 2 });
+  const byClass = (name) => all(page, "DIV").find((node) => node.className === name)?.textContent;
+  assert.match(byClass("eyebrow"), /· dismissed, reworded/);
+  assert.doesNotMatch(byClass("eyebrow"), /Waiting on Claude/);
+  assert.equal(byClass("dismissed"), "Dismissed: Not needed any more");
+  assert.deepEqual(all(page, "BUTTON").map((button) => button.textContent), ["Reopen to answer"]);
+  assert.equal(all(page, "TEXTAREA").length, 0);
+});
+
+test("a withdrawn question with no answer before shows Claude's reason", () => {
+  const closed = dismissal("claude", "Decided in Q2");
+  const page = renderQuestion(openQuestion({ status: "archived", dismissed: closed, dismissals: [closed] }),
+    { text: "", choice: null, version: 2 });
+  const box = all(page, "DIV").find((node) => node.className === "dismissed");
+  assert.equal(box.textContent, "Withdrawn by Claude: Decided in Q2");
+});
+
+test("the thread shows each dismissal and reopening in time order among the entries", () => {
+  const entry = (kind, at, body) => ({ kind, author: kind === "context" ? "claude" : "user", body, choice: null,
+    version: 2, created_at: at });
+  const question = openQuestion({
+    entries: [entry("followup", day(2), "Why?"), entry("context", day(5), "Because.")],
+    dismissals: [dismissal("user", "Later", { created_at: day(3), reopened_at: day(4) })],
+  });
+  const metas = all(renderThread(question), "DIV").filter((node) => node.className === "meta")
+    .map((node) => node.textContent.split(" · ")[0]);
+  assert.deepEqual(metas, ["You asked for more", "You dismissed the question", "You reopened the question",
+    "Claude added context"]);
 });

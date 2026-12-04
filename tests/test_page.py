@@ -314,6 +314,38 @@ class PageTest(DatabaseTest):
         self.assertTrue(self.run_js("state.status === 'open'"), "the page moved to the Open tab")
         self.assertEqual(self.store.get("demo", 1)["status"], "open")
 
+    def test_dismisses_a_question_and_reopens_it(self):
+        self.open("#/demo/1")
+        self.click("#note")
+        self.type("Not needed any more.")
+        self.click("#dismiss")
+        # As after an answer, the page moves on to the next open question.
+        self.wait("location.hash === '#/demo/2' && $('#detail h2').textContent === 'How fast?'")
+        question = self.store.get("demo", 1)
+        self.assertEqual(question["status"], "archived")
+        self.assertEqual(question["dismissed"]["body"], "Not needed any more.")
+        # The Archived list marks it, and the question says why.
+        self.click(".tabs button[data-status=archived]")
+        self.wait("$('#list a[href=\"#/demo/1\"] .badge')?.textContent === 'Dismissed'")
+        self.wait("$('#detail .dismissed')")
+        self.assertEqual(self.text("#detail .dismissed"), "Dismissed: Not needed any more.")
+        self.assertIn("You dismissed the question", self.text("#detail .thread"))
+        self.click("#detail .actions button")
+        self.wait("$('#send')?.textContent === 'Send answer'")
+        self.assertTrue(self.run_js("state.status === 'open'"), "the page moved to the Open tab")
+        self.assertIn("You reopened the question", self.text("#detail .thread"))
+        self.assertEqual(self.store.get("demo", 1)["status"], "open")
+
+    def test_a_question_withdrawn_elsewhere_keeps_the_note_on_screen(self):
+        self.open("#/demo/1")
+        self.click("#note")
+        self.type("half-written reasoning")
+        self.store.withdraw("demo", 1, "Settled in Q2")
+        self.tick()
+        self.wait("$('#detail .changed')")
+        self.assertIn("Q1 was withdrawn by Claude", self.text("#detail .changed"))
+        self.assertEqual(self.run_js("$('#note').value"), "half-written reasoning")
+
     def test_the_timed_refresh_keeps_focus(self):
         self.open("#/demo/1")
         self.click("#note")

@@ -239,6 +239,36 @@ class ServerTest(DatabaseTest):
         self.assertEqual(self.request("POST", path + "reopen", {})[0], 200)
         self.assertEqual(self.request("POST", path + "answer", {"choice": "b"})[0], 200)
 
+    def test_dismisses_a_question_with_or_without_a_note(self):
+        self.add(title="How fast?")
+        path = "/api/questions/demo/%d/dismiss"
+        status, data = self.request("POST", path % 1, {"note": "Not needed any more"})
+        self.assertEqual(status, 200)
+        question = json.loads(data)
+        self.assertEqual(question["status"], "archived")
+        self.assertEqual(
+            (question["dismissed"]["author"], question["dismissed"]["body"]),
+            ("user", "Not needed any more"),
+        )
+        self.assertEqual(self.request("POST", path % 2, {})[0], 200)
+        self.assertEqual(self.store.get("demo", 2)["dismissed"]["body"], "")
+        # Claude hears about both, the same way it hears about answers.
+        kinds = [entry["kind"] for entry in self.store.undelivered("demo")]
+        self.assertEqual(kinds, ["dismiss", "dismiss"])
+
+    def test_dismissing_needs_an_open_question_and_a_text_note(self):
+        path = "/api/questions/demo/1/"
+        status, data = self.request("POST", path + "dismiss", {"note": 3})
+        self.assertEqual((status, json.loads(data)["error"]), (400, "note must be text"))
+        self.assertEqual(self.request("POST", path + "dismiss", {})[0], 200)
+        status, data = self.request("POST", path + "dismiss", {})
+        self.assertEqual(status, 400)
+        self.assertIn("Only open questions", json.loads(data)["error"])
+        # A dismissed question reopens like an answered one.
+        self.assertEqual(self.request("POST", path + "reopen", {})[0], 200)
+        question = self.store.get("demo", 1)
+        self.assertEqual((question["status"], question["dismissed"]), ("open", None))
+
     def test_reports_rule_errors(self):
         status, data = self.request("POST", "/api/questions/demo/1/followup", {"body": ""})
         self.assertEqual(status, 400)

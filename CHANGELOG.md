@@ -17,6 +17,10 @@ All notable changes to Tempo are listed here. The format follows
 - `tempo withdraw N --note "why"` lets Claude close one of its own open questions that no
   longer matters, with the reason. It moves to Archived, marked withdrawn, and you can
   reopen it.
+- The page has a **Dismiss** button beside the answer buttons. It closes the question the
+  same way as `tempo dismiss`, with your note as the reason, and moves on to the next open
+  question. In Archived, dismissed and withdrawn questions are marked as such, show the note
+  or reason, and can be reopened.
 
 ## [0.14.0] - 2026-11-30
 

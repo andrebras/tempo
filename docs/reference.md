@@ -133,6 +133,16 @@ and keep your note, so a letter never lands on an option you didn't see. `tempo 
 when the question is no longer at version N, for tools that show the question first, such
 as the Herdr panel; it exits with code 2.
 
+## Dismissing a question
+
+**Dismiss**, beside the answer buttons on the page, closes an open question that no longer
+matters without answering it, the same as `tempo dismiss`. What you typed in the note goes to
+Claude as the reason. The question moves to Archived, and the page moves on to the next open
+question. In Archived, a dismissed question is marked "Dismissed", and one Claude closed with
+`tempo withdraw` is marked "Withdrawn by Claude"; the question shows your note or Claude's
+reason, and its thread shows when it was dismissed and reopened. **Reopen to answer** opens it
+again.
+
 ## Settings
 
 The gear button on the page opens Settings. `s` in `tempo tui` opens its own Settings, with
