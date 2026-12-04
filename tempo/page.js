@@ -180,10 +180,23 @@ function waitingOnClaude(question) {
   return last.delivered ? "seen" : "sent";
 }
 
+// What a question closed without an answer is called: dismissed by the user, or withdrawn by
+// Claude. The list gives who closed it (dismissed_by); a full question, its dismissal.
+function closedLabel(question) {
+  const author = question.dismissed?.author || question.dismissed_by;
+  return { user: "Dismissed", claude: "Withdrawn by Claude" }[author] || null;
+}
+
+function closedBadge(question) {
+  const label = question.dismissed && closedLabel(question);
+  return label && el("span", { class: "badge muted" }, label);
+}
+
 // The header says it in words; a list row shows only the moving dots, which catch the eye
 // without crowding the title.
 function waitBadge(question, compact = false) {
-  if (!waitingOnClaude(question)) return null;
+  // A dismissed or withdrawn question waits on no one, even after a follow-up.
+  if (question.dismissed || !waitingOnClaude(question)) return null;
   const dots = (attrs) => el("span", { class: "dots", ...attrs }, el("i"), el("i"), el("i"));
   if (compact) return dots({ title: "Waiting on Claude", role: "img", "aria-label": "Waiting on Claude" });
   return el("span", { class: "badge wait working" }, "Waiting on Claude", dots({ "aria-hidden": "true" }));
@@ -235,7 +248,7 @@ async function loadList() {
                           class: [question.start_here && "start", active && "active"].filter(Boolean).join(" "),
                           "aria-current": active && "page" },
       el("span", { class: "label" }, question.label, newDot(questionFresh(question, state.opened)),
-        startHere(question), waitBadge(question, true)),
+        startHere(question), closedBadge(question), waitBadge(question, true)),
       el("span", { class: "title" }, question.title),
       question.start_here && el("span", { class: "reason" }, question.start_here),
       question.status === "open" && el("span", { class: "facts" }, facts(question))));
@@ -661,8 +674,11 @@ async function keptOnScreen(current) {
   if (!typed.text.trim() && !typed.choice) return false;
   if ($("#detail .changed.left")) return true;
   let status = "gone";
+  let closed = null;
   try {
-    status = (await api(`/api/questions/${encodeURIComponent(current.project)}/${current.number}`)).status;
+    const question = await api(`/api/questions/${encodeURIComponent(current.project)}/${current.number}`);
+    status = question.status;
+    closed = closedLabel(question);
   } catch (problem) {
     // A server that is restarting says nothing: try again on the next tick.
     if (!problem.status) return true;
@@ -670,7 +686,8 @@ async function keptOnScreen(current) {
   // Still open: only the search hides it, so it stays without a word. A second refresh
   // may have said it already while this one waited.
   if (status === "open" || $("#detail .changed.left")) return true;
-  const what = { answered: "was answered elsewhere", archived: "was archived elsewhere" }[status]
+  const what = { Dismissed: "was dismissed elsewhere", "Withdrawn by Claude": "was withdrawn by Claude" }[closed]
+    || { answered: "was answered elsewhere", archived: "was archived elsewhere" }[status]
     || "is no longer here";
   const moveOn = () => {
     state.current = null;
@@ -798,7 +815,8 @@ async function loadDetail(force) {
   }
   if (moved()) return;
   const key = JSON.stringify([question.project, question.number, question.version,
-                              question.status, question.entries.length, question.goal, question.start_here]);
+                              question.status, question.entries.length, question.goal, question.start_here,
+                              question.dismissals]);
   if (!force && key === state.current) return;
   // Keep what the user is typing when the same question refreshes underneath them, or
   // what they had typed before the page reloaded.
@@ -848,9 +866,11 @@ function rewordNotice(typed, question) {
 
 function renderQuestion(question, draft, notice = null) {
   const reworded = question.version > 1 ? `, reworded (version ${question.version})` : "";
+  const closed = closedLabel(question);
   const parts = [
     notice && el("div", { class: "changed", role: "status" }, el("p", {}, notice)),
-    el("div", { class: "eyebrow" }, `${question.project} · ${question.label} · ${question.status}${reworded}`,
+    el("div", { class: "eyebrow" },
+       `${question.project} · ${question.label} · ${closed ? closed.toLowerCase() : question.status}${reworded}`,
        waitBadge(question)),
     el("h2", {}, question.title),
     el("div", { class: "facts" },
@@ -859,7 +879,8 @@ function renderQuestion(question, draft, notice = null) {
     question.start_here && el("p", { class: "start-here" }, startHere(question), question.start_here),
     el("div", { class: "context" }, rich(question.context)),
   ];
-  const reopened = question.status === "open" && question.answer;
+  // An answer from before a reopening, or before a dismissal, is no longer the answer.
+  const reopened = (question.status === "open" || closed) && question.answer;
   if (question.answer) {
     const chosen = question.versions[question.answer.version - 1].options
       .find((option) => option.letter === question.answer.choice);
@@ -869,6 +890,11 @@ function renderQuestion(question, draft, notice = null) {
       el("strong", {}, `${reopened ? "Your previous answer" : "Your answer"}${answeredVersion}: `),
       chosen ? `(${chosen.letter}) ${chosen.text}` : "",
       question.answer.body ? (chosen ? " · " : "") + question.answer.body : ""));
+  }
+  if (closed) {
+    // Closed without an answer: what the user said to Claude, or Claude's reason.
+    const why = question.dismissed.body;
+    parts.push(el("div", { class: "dismissed" }, el("strong", {}, why ? `${closed}: ` : closed), why || ""));
   }
   const error = el("p", { class: "error", id: "action-error", hidden: true });
   // Buttons stay disabled while a request runs, so a double click can't send twice, even
@@ -893,14 +919,14 @@ function renderQuestion(question, draft, notice = null) {
       });
   };
   const redraw = () => { state.current = null; state.shown = null; return Promise.all([loadDetail(true), loadList()]); };
-  if (question.status === "answered") {
-    // Answered questions are read-only; reopening is a deliberate step, so an old tab
-    // can't add a second answer by accident. The question is open again, so the page
-    // moves to the Open tab with it; otherwise the next refresh drops it.
+  if (question.status === "answered" || closed) {
+    // Answered and dismissed questions are read-only; reopening is a deliberate step, so
+    // an old tab can't add a second answer by accident. The question is open again, so the
+    // page moves to the Open tab with it; otherwise the next refresh drops it.
     const reopen = () => { setStatus("open"); return redraw(); };
     parts.push(el("div", { class: "actions" },
       el("button", { disabled: busy, onclick: () => post("reopen", {}).then(reopen, () => {}) },
-        "Reopen to answer again")), error);
+        question.answer ? "Reopen to answer again" : "Reopen to answer")), error);
   } else if (question.status === "open") {
     parts.push(el("div", { class: "options", role: "radiogroup", "aria-label": question.title },
       question.options.map((option) => el("label", {},
@@ -922,6 +948,11 @@ function renderQuestion(question, draft, notice = null) {
     } }, reopened ? "Send new answer" : "Send answer");
     const more = el("button", { disabled: busy, onclick: () => post("followup", { body: note.value }).then(redraw, () => {}) },
       "Ask for more context");
+    // Closes it without an answer, the note going to Claude as the reason; then, as after
+    // an answer, the next open question.
+    const dismiss = el("button", { id: "dismiss", disabled: busy,
+      onclick: () => post("dismiss", { note: note.value }).then(() => goToNextOpen(question), () => {}) },
+    "Dismiss");
     const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform);
     // The key presses the button itself, so it sends exactly what a click sends.
     note.addEventListener("keydown", (event) => {
@@ -931,9 +962,10 @@ function renderQuestion(question, draft, notice = null) {
       const action = submitAction({ pick: pick?.value, note: note.value, sending: Boolean(state.sending) });
       if (action) (action === "answer" ? send : more).click();
     });
-    parts.push(note, el("div", { class: "actions" }, send, more),
+    parts.push(note, el("div", { class: "actions" }, send, more, dismiss),
       el("p", { class: "hint" }, "Pick an option to answer. To send only a note, use Ask for more context: the question stays open. "
-        + `${mac ? "⌘Enter" : "Ctrl+Enter"} in the note does either.`),
+        + `${mac ? "⌘Enter" : "Ctrl+Enter"} in the note does either. `
+        + "Dismiss closes a question that no longer matters, without an answer; the note tells Claude why."),
       error);
   }
   parts.push(renderThread(question));
@@ -1007,18 +1039,32 @@ function renderThread(question) {
     followup: "You asked for more",
     answer: "You answered",
   };
+  const when = (at) => new Date(at).toLocaleString();
   const entries = question.entries.map((entry) => {
     const option = entry.choice && question.versions[entry.version - 1].options
       .find((candidate) => candidate.letter === entry.choice);
     const body = [option && `(${option.letter}) ${option.text}`, entry.body].filter(Boolean).join("\n");
-    return el("div", { class: `entry ${entry.author}` },
-      el("div", { class: "meta" }, `${describe[entry.kind]} · version ${entry.version} · ${new Date(entry.created_at).toLocaleString()}`),
-      body && el("div", { class: "body" }, rich(body)));
+    return [entry.created_at, el("div", { class: `entry ${entry.author}` },
+      el("div", { class: "meta" }, `${describe[entry.kind]} · version ${entry.version} · ${when(entry.created_at)}`),
+      body && el("div", { class: "body" }, rich(body)))];
   });
+  // Dismissals are kept apart from the entries; each goes in by its time, with its reopening.
+  for (const dismissal of question.dismissals || []) {
+    const what = dismissal.author === "claude" ? "Claude withdrew the question" : "You dismissed the question";
+    entries.push([dismissal.created_at, el("div", { class: `entry ${dismissal.author}` },
+      el("div", { class: "meta" }, `${what} · version ${dismissal.version} · ${when(dismissal.created_at)}`),
+      dismissal.body && el("div", { class: "body" }, rich(dismissal.body)))]);
+    if (dismissal.reopened_at) {
+      entries.push([dismissal.reopened_at, el("div", { class: "entry user" },
+        el("div", { class: "meta" }, `You reopened the question · ${when(dismissal.reopened_at)}`))]);
+    }
+  }
+  // Stable, so what happened in the same second keeps its order.
+  entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return el("section", { class: "thread" }, el("h3", {}, "Thread"),
     el("div", { class: "timeline" },
-      el("div", { class: "asked meta" }, `Asked ${new Date(question.versions[0].created_at).toLocaleString()}`),
-      entries));
+      el("div", { class: "asked meta" }, `Asked ${when(question.versions[0].created_at)}`),
+      entries.map(([, node]) => node)));
 }
 
 // Wires up the page. Node loads this file only to test rich(), inline() and openFor(), so it
@@ -1063,6 +1109,6 @@ function start() {
 if (typeof module === "object") module.exports = {
   rich, inline, openFor, joinNotice, mergeNotice, mergeQuestion, mergeForm, serverChanged, renderFolders, chipProjects,
   pathParts, projectRow, noteOpened, questionFresh, keptDraft, renderQuestion, renderSessions, rewordNotice, state,
-  isSendKey, submitAction,
+  isSendKey, submitAction, closedLabel, renderThread,
 };
 else start();
