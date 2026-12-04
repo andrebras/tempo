@@ -34,6 +34,10 @@ DESCRIBE = {
     "reword": "Claude reworded the question",
     "followup": "You asked for more",
     "answer": "You answered",
+    # A question closed without an answer, by the user or by Claude (cli.closed_label).
+    "dismissed": "You dismissed the question",
+    "withdrawn": "Claude withdrew the question",
+    "reopened": "Reopened",
 }
 
 
@@ -583,9 +587,12 @@ def detail_lines(question: Question, width: int) -> list[Line]:
     """The Detail panel's text for a question, as the page shows it: where it is, its
     title, goal and facts, context, lettered options with the recommended one marked, the
     latest answer, and its thread."""
-    from tempo.cli import open_for
+    from tempo.cli import closed_label, open_for
 
-    about = [question["project"], question["label"], question["status"]]
+    dismissed = question.get("dismissed")
+    closed = closed_label(dismissed["author"]) if dismissed else None
+    status = {"withdrawn": "withdrawn by Claude"}.get(closed or "", closed or question["status"])
+    about = [question["project"], question["label"], status]
     if question["version"] > 1:
         about.append("reworded (version %d)" % question["version"])
     lines: list[Line] = [[(" · ".join(about), "dim")]]
@@ -607,21 +614,46 @@ def detail_lines(question: Question, width: int) -> list[Line]:
         lines += wrap(spans, width, rest="    ")
     answer = question["answer"]
     if answer:
-        reopened = question["status"] == "open"
+        # Reopened, or dismissed since: the answer no longer stands.
+        reopened = question["status"] == "open" or dismissed
         label = "Your previous answer: " if reopened else "Your answer: "
         lines += [[], *wrap([(label, "bold"), (_chosen(question, answer), "")], width)]
+    if dismissed and closed:
+        lines += [[], *wrap([(status[0].upper() + status[1:], "bold")], width)]
+        if dismissed["body"]:
+            lines += wrap([("Note: ", "bold"), (dismissed["body"], "")], width)
     lines += [[], [("Thread", "heading")]]
     lines.append([("Asked %s" % local_time(question["versions"][0]["created_at"]), "dim")])
-    for entry in question["entries"]:
-        meta = "%s · version %d · %s" % (
-            DESCRIBE.get(entry["kind"], entry["kind"]),
-            entry["version"],
-            local_time(entry["created_at"]),
-        )
-        lines += wrap([(meta, "dim")], width)
-        body = "\n".join(part for part in (_chosen(question, entry, False), entry["body"]) if part)
+    for stamp, kind, version, body in _thread(question):
+        meta = [DESCRIBE.get(kind, kind)]
+        meta += ["version %d" % version] if version else []
+        lines += wrap([(" · ".join([*meta, local_time(stamp)]), "dim")], width)
         lines += [[("  ", ""), *line] for line in rich(body, width - 2)]
     return lines
+
+
+def _thread(question: Question) -> list[tuple[str, str, int, str]]:
+    """The thread in time order, as (time, kind, version, text): the entries, and each
+    dismissal or withdrawal with its reopening, as `tempo show` lists them. A reopening
+    has no version (0)."""
+    from tempo.cli import closed_label
+
+    thread = [
+        (
+            entry["created_at"],
+            entry["kind"],
+            entry["version"],
+            "\n".join(part for part in (_chosen(question, entry, False), entry["body"]) if part),
+        )
+        for entry in question["entries"]
+    ]
+    for dismissal in question.get("dismissals") or []:
+        kind = closed_label(dismissal["author"]) or "dismissed"
+        thread.append((dismissal["created_at"], kind, dismissal["version"], dismissal["body"]))
+        if dismissal["reopened_at"]:
+            thread.append((dismissal["reopened_at"], "reopened", 0, ""))
+    # Stable, so entries made the same second keep their order.
+    return sorted(thread, key=lambda item: item[0])
 
 
 def _chosen(question: Question, entry: Entry, note: bool = True) -> str:

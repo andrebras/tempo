@@ -438,6 +438,37 @@ class BoardTest(DatabaseTest):
         self.assertIn("  What about backups?", lines)
         self.assertTrue(all(cell_width(line) <= 40 for line in lines))
 
+    def test_detail_shows_a_dismissal_with_its_note_and_its_reopening(self):
+        self.add()
+        self.store.dismiss("demo", 1, "Moot now")
+        lines = [plain(line) for line in detail_lines(self.store.get("demo", 1), 60)]
+        self.assertEqual(lines[0], "demo · Q1 · dismissed")
+        self.assertIn("Dismissed", lines)
+        self.assertIn("Note: Moot now", lines)
+        self.assertTrue(
+            any(line.startswith("You dismissed the question · version 1") for line in lines)
+        )
+        self.assertIn("  Moot now", lines)
+        self.store.reopen("demo", 1)
+        lines = [plain(line) for line in detail_lines(self.store.get("demo", 1), 60)]
+        self.assertEqual(lines[0], "demo · Q1 · open")
+        self.assertNotIn("Note: Moot now", lines)
+        self.assertTrue(any(line.startswith("You dismissed the question") for line in lines))
+        self.assertTrue(any(line.startswith("Reopened · ") for line in lines))
+
+    def test_detail_shows_a_withdrawal_by_claude(self):
+        self.add()
+        self.store.answer("demo", 1, "b")
+        self.store.reopen("demo", 1)
+        self.store.withdraw("demo", 1, "Settled in chat")
+        lines = [plain(line) for line in detail_lines(self.store.get("demo", 1), 60)]
+        self.assertEqual(lines[0], "demo · Q1 · withdrawn by Claude")
+        self.assertIn("Withdrawn by Claude", lines)
+        self.assertIn("Note: Settled in chat", lines)
+        # The earlier answer no longer stands.
+        self.assertIn("Your previous answer: (b) Right", lines)
+        self.assertTrue(any(line.startswith("Claude withdrew the question") for line in lines))
+
     def test_detail_shows_the_answer(self):
         self.add()
         self.store.answer("demo", 1, "b", "Nicer view")
