@@ -65,7 +65,7 @@ checks that the last release still works on a database the current code has open
 ## Page tests in a browser
 
 `tests/test_page.py` runs the page in headless Google Chrome against the real server code
-and a throwaway database: answering, asking for more, a reword under a typed note,
+and a throwaway database: answering, asking for more, dismissing and reopening, a reword under a typed note,
 reopening, the timed refresh keeping focus, a server restart keeping the draft, the "new"
 dots, a link to a missing question, long words wrapping, labels for screen readers, and
 Settings keeping the keyboard focus. It also checks that the page's colours meet the

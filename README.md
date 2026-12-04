@@ -216,8 +216,9 @@ tempo serve --background  # or start it just this once
 ```
 
 `tempo config page off` turns it off again. On the page you pick an option, add a note and
-send it; ask for more context; reopen an answered question; search, and switch between open,
-answered and archived questions; switch projects with the chips in the header; and change
+send it; ask for more context; dismiss a question that no longer matters; reopen an answered
+or dismissed question; search, and switch between open, answered and archived questions;
+switch projects with the chips in the header; and change
 the theme, font and project names in Settings, where you can also merge two projects. More in
 [the reference](docs/reference.md#settings). In the note, Cmd+Enter (Ctrl+Enter on Linux and
 Windows) sends the answer when an option is picked, else asks for more context.
