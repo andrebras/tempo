@@ -181,6 +181,7 @@ tempo answer 12 b                         # answer Q12 with option (b)
 tempo answer 61 yes                       # or name the option by its text
 tempo answer 12 b --note "Keep it small"  # with a note
 tempo reply 12 "What would (c) cost?"     # ask for more context (a follow-up)
+tempo dismiss 12 --note "Not needed"      # close it without an answer; Claude is told
 ```
 
 They act on the project of the folder you run them in; add `--project NAME` for another one

@@ -1,4 +1,4 @@
-"""Handing the user's answers and follow-ups to Claude: the hooks (their background wait
+"""Handing the user's answers, follow-ups and dismissals to Claude: the hooks (their background wait
 among them) and `tempo wait` take the entries not delivered yet and mark them delivered."""
 
 from __future__ import annotations
@@ -34,24 +34,51 @@ class DeliveryStore(StoreBase):
         with self._transaction():
             entries = self._undelivered(project)
             yield entries
-            self.mark_delivered([entry["id"] for entry in entries])
+            self.mark_delivered([entry["id"] for entry in entries if entry["kind"] != "dismiss"])
+            self._mark_dismissals_delivered(
+                [entry["id"] for entry in entries if entry["kind"] == "dismiss"]
+            )
 
     def _undelivered(self, project: str | None) -> Entries:
+        """The user's entries not handed over yet, and their dismissals as entries of kind
+        "dismiss" (their ids are the dismissals' own), in the order they were made."""
         sql = (
             "SELECT e.*, q.project, q.number FROM entries e"
             " JOIN questions q ON q.id = e.question_id"
             " WHERE e.author = 'user' AND e.delivered_at IS NULL"
         )
+        dismissed = (
+            "SELECT d.*, q.project, q.number FROM dismissals d"
+            " JOIN questions q ON q.id = d.question_id"
+            " WHERE d.author = 'user' AND d.delivered_at IS NULL"
+        )
         params: Names = []
         # Only None means every project: an empty name (a session in "/") is no project.
         if project is not None:
             sql += " AND q.project = ?"
+            dismissed += " AND q.project = ?"
             params.append(project)
-        sql += " ORDER BY e.id"
-        return [
+        entries = [
             dict(_entry_dict(row), project=row["project"], number=row["number"])
-            for row in self.db.execute(sql, params)
+            for row in self.db.execute(sql + " ORDER BY e.id", params)
         ]
+        entries += [
+            {
+                "id": row["id"],
+                "kind": "dismiss",
+                "author": row["author"],
+                "body": row["body"],
+                "choice": None,
+                "version": row["version"],
+                "created_at": row["created_at"],
+                "delivered": False,
+                "project": row["project"],
+                "number": row["number"],
+            }
+            for row in self.db.execute(dismissed + " ORDER BY d.id", params)
+        ]
+        # Stable, so entries made in the same second keep their own order.
+        return sorted(entries, key=lambda entry: entry["created_at"])
 
     def unanswered_follow_ups(self, project: str, before: str) -> Entries:
         """The latest follow-up of each question in the project, open or answered, that
@@ -72,6 +99,16 @@ class DeliveryStore(StoreBase):
         return [
             dict(_entry_dict(row), project=row["project"], number=row["number"]) for row in rows
         ]
+
+    def _mark_dismissals_delivered(self, dismissal_ids: Ids) -> None:
+        if not dismissal_ids:
+            return
+        # Only "?" placeholders are joined into the SQL; the ids are bound as parameters.
+        placeholders = ",".join("?" * len(dismissal_ids))
+        self.db.execute(
+            "UPDATE dismissals SET delivered_at = ? WHERE id IN (%s)" % placeholders,  # noqa: S608  # nosec B608
+            [common.now(), *dismissal_ids],
+        )
 
     def mark_delivered(self, entry_ids: Ids) -> None:
         if not entry_ids:

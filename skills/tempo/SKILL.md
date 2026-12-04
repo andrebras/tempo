@@ -98,13 +98,17 @@ terminal or `tempo tui`):
 An answer whose note asks something comes with a line saying so: reply in the question with
 `tempo context` (a reword would reopen the answered question).
 
+A question the user **dismissed** arrives the same way, with their note if any: it no longer
+matters. Stop waiting on it, drop the work that hung on it if that is what the note says,
+and don't ask it again unless the user brings it back.
+
 Each item is delivered once. `tempo inbox` prints anything not yet delivered.
 
 ## Handling an answer
 
 **Only the user answers.** Never answer, reopen or follow up on a question yourself, and never
 send anything to the page's API (`/api/...`); the page can't tell who is answering, so this rule
-is what keeps answers genuine. The same goes for `tempo answer`, `tempo reply` and `tempo tui`: they are the
+is what keeps answers genuine. The same goes for `tempo answer`, `tempo reply`, `tempo dismiss` and `tempo tui`: they are the
 user's commands for answering from the terminal, so never run them. `tempo config` is the
 user's too: change a setting only when the user asks. The user also has four slash commands
 in the session: `/tempo:list`, `/tempo:show 57`, `/tempo:answer 57a` (with an optional note)
