@@ -21,9 +21,12 @@ from tempo.store import Entry, Moves, Question, QuestionError, Questions, Store,
 from tempo.tui.text import Line, rich, wrap
 
 PANELS = ("projects", "questions", "detail")
-# Lowercase letters that move around, so they can't also pick an option: options with
-# these letters are picked with Shift (Shift+h for option h). Shift+letter always works.
-BOUND = set("hjklqrs")
+# Lowercase letters that move around or act, so they can't also pick an option: options
+# with these letters are picked with Shift (Shift+h for option h). Shift+letter always works.
+BOUND = set("hjklqrsx")
+# The modes that type text on the bottom line: a note for an answer, a follow-up, or a
+# note for a dismissal.
+TYPING = ("note", "reply", "dismiss")
 # Below this width the screen shows one panel at a time.
 NARROW = 60
 # The modes of the Settings view: the projects, picking the one to merge into, and y/n.
@@ -74,8 +77,8 @@ class Board:
 
     With sidebar set, it is the compact view for a narrow pane beside Claude's (`tempo tui
     --sidebar`): the list of questions, or one question opened over it. With question set,
-    it shows only that question, and closes once it is answered or followed up, or on h or
-    Esc: the view a tmux popup opens.
+    it shows only that question, and closes once it is answered, followed up or dismissed,
+    or on h or Esc: the view a tmux popup opens.
 
     opener, when set, opens a question somewhere else, such as a tmux popup; it returns
     False when it couldn't, and the sidebar then stays on its list and says so. Without
@@ -115,8 +118,8 @@ class Board:
         self.number: int | None = None
         self.question: Question | None = None
         self.focus = "questions"
-        # "normal", "help", "note" (an answer waiting for Enter), "reply", or one of
-        # SETTINGS.
+        # "normal", "help", "note" (an answer waiting for Enter), "reply", "dismiss" (a
+        # dismissal waiting for Enter), or one of SETTINGS.
         self.mode = "normal"
         self.letter = ""
         # The version of the question the option was picked on, so an answer to a wording
@@ -251,7 +254,7 @@ class Board:
         if self.mode == "help":
             self.mode = "normal"
             return True
-        if self.mode in ("note", "reply"):
+        if self.mode in TYPING:
             self._type(key)
             return True
         self.message = None
@@ -284,6 +287,9 @@ class Board:
         elif key == "r":
             if self._selected():
                 self.mode, self.typed, self.at, self.target = "reply", "", 0, self._here()
+        elif key == "x":
+            if self._selected():
+                self.mode, self.typed, self.at, self.target = "dismiss", "", 0, self._here()
         elif len(key) == 1 and key.lower() in string.ascii_lowercase and key not in BOUND:
             self._pick(key.lower())
         return True
@@ -400,7 +406,7 @@ class Board:
         """Pasted text: added to the note or follow-up being written, newlines and all.
         Anywhere else it is ignored, so a paste never acts as keys: a letter in it would
         pick an option, and a newline would send."""
-        if self.mode in ("note", "reply"):
+        if self.mode in TYPING:
             self._insert("".join(char for char in text if char == "\n" or char.isprintable()))
         elif self.mode == "normal":
             self.message = ("Paste into a note (e after picking) or a follow-up (r).", "error")
@@ -447,6 +453,8 @@ class Board:
         elif key == "enter":
             if self.mode == "note":
                 self.answer(self.letter, self.typed)
+            elif self.mode == "dismiss":
+                self.dismiss(self.typed)
             else:
                 self.reply(self.typed)
         elif key == "backspace" and self.at:
@@ -548,6 +556,16 @@ class Board:
         def save() -> str:
             question = self.store.follow_up(*self._target(), body)
             return "Added your follow-up to %s." % question["label"]
+
+        self._save(save)
+
+    def dismiss(self, note: str) -> None:
+        """Close the selected question without an answer as `tempo dismiss` does, with the
+        note for Claude if any, then move on to the next, as after an answer."""
+
+        def save() -> str:
+            question = self.store.dismiss(*self._target(), note)
+            return "Dismissed %s. It is archived; Claude will be told." % question["label"]
 
         self._save(save)
 

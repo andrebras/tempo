@@ -22,7 +22,7 @@ from collections.abc import Callable
 from typing import Any, Union
 
 from tempo.store import CODE_ROOT, Store, connect, db_path
-from tempo.tui.model import Board
+from tempo.tui.model import TYPING, Board
 from tempo.tui.view import TextCanvas, draw
 
 # What a pane running Claude Code shows as its command: "claude", or the version it names
@@ -472,7 +472,7 @@ def _keys(window: Any, board: Board, popups: Popups | None = None) -> None:
         if happened is None:
             continue
         kind, value = happened
-        typing = board.mode in ("note", "reply")
+        typing = board.mode in TYPING
         if kind == "mouse":
             _sgr(board, value, canvas.size())
         elif kind == "paste":
@@ -483,7 +483,7 @@ def _keys(window: Any, board: Board, popups: Popups | None = None) -> None:
         elif not board.press(value):
             return
         if typing and board.mode == "normal":
-            # A note or follow-up was just sent (or cancelled). Keys already waiting are
+            # A note, follow-up or dismissal was just sent (or cancelled). Keys already waiting are
             # the rest of a paste from a terminal without bracketed paste, not typing:
             # dropped, so they can't pick an option on the next question.
             while _read(window, 0) is not None:

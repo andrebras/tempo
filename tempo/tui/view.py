@@ -15,6 +15,7 @@ from typing import Protocol
 from tempo.store import Question
 from tempo.tui.model import (
     SETTINGS,
+    TYPING,
     Board,
     Rect,
     Target,
@@ -43,9 +44,10 @@ HELP = [
     ("Tab S-Tab", "next or previous panel"),
     ("Enter", "open the questions, then the detail"),
     ("a b c …", "answer with that option (asks y/n)"),
-    ("A B C …", "the same; Shift is needed for h j k l q r s"),
+    ("A B C …", "the same; Shift is needed for h j k l q r s x"),
     ("g", "sidebar: go to the project's Claude (tmux)"),
     ("r", "ask Claude for more (a follow-up)"),
+    ("x", "dismiss: close it without an answer"),
     ("s", "Settings: the projects, their folders, merging"),
     ("PgUp PgDn", "scroll the detail a page (or Ctrl-u Ctrl-d)"),
     ("?", "this help"),
@@ -383,9 +385,12 @@ def _spans(canvas: Canvas, y: int, x: int, line: Line, width: int) -> None:
 def _bottom(board: Board, canvas: Canvas, y: int, width: int) -> tuple[int, int] | None:
     """The last line: the prompt being answered, else what just happened, else the keys."""
     label = "Q%d" % board.target[1] if board.target else ""
-    if board.mode in ("note", "reply"):
-        note = board.mode == "note"
-        ask = "Note for (%s), optional" % board.letter if note else "Follow-up on %s" % label
+    if board.mode in TYPING:
+        ask = {
+            "note": "Note for (%s), optional" % board.letter,
+            "reply": "Follow-up on %s" % label,
+            "dismiss": "Dismiss %s: note, optional" % label,
+        }[board.mode]
         # The keys are said only where they leave room to type.
         ask += " (Enter sends, Esc cancels): " if width >= 70 else ": "
         ask = clip(ask, max(0, width - 20))
@@ -418,6 +423,7 @@ def _bottom(board: Board, canvas: Canvas, y: int, width: int) -> tuple[int, int]
         letters = [option["letter"] for option in board.question["options"]]
         keys.append(("%s-%s" % (letters[0], letters[-1]), "answer"))
         keys.append(("r", "follow up"))
+        keys.append(("x", "dismiss"))
     keys += [("?", "help"), ("q", "quit")]
     _spans(canvas, y, 0, _keys(keys), width - 1)
     return None

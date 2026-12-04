@@ -21,6 +21,11 @@ All notable changes to Tempo are listed here. The format follows
   same way as `tempo dismiss`, with your note as the reason, and moves on to the next open
   question. In Archived, dismissed and withdrawn questions are marked as such, show the note
   or reason, and can be reopened.
+- `x` in `tempo tui` and in the sidebar's popup dismisses the question shown, with an
+  optional note for Claude typed on the bottom line (`Enter` sends, `Esc` cancels). The
+  screen then moves on as after an answer, and the popup closes. A question's thread shows
+  when it was dismissed by you or withdrawn by Claude, with the note, and when it was
+  reopened.
 
 ## [0.14.0] - 2026-11-30
 

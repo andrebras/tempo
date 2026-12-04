@@ -293,6 +293,47 @@ class BoardTest(DatabaseTest):
         self.keys(board, "r", "enter")
         self.assertEqual(board.message, ("A question needs a follow-up", "error"))
 
+    def test_x_dismisses_with_an_optional_note_and_claude_is_told(self):
+        self.add(title="Left or right?")
+        self.add(title="Up or down?")
+        board = self.board()
+        board.press("x")
+        self.assertEqual((board.mode, board.target), ("dismiss", ("demo", 1)))
+        self.assertEqual(self.store.get("demo", 1)["status"], "open")
+        self.keys(board, *"Moot now", "enter")
+        self.assertEqual(
+            board.message, ("Dismissed Q1. It is archived; Claude will be told.", "ok")
+        )
+        question = self.store.get("demo", 1)
+        self.assertEqual(question["status"], "archived")
+        self.assertEqual(question["dismissed"]["body"], "Moot now")
+        # As after an answer, the next question takes its place.
+        self.assertEqual(board.number, 2)
+        told = inbox()
+        self.assertIn("demo Q1 (Left or right?) dismissed: it no longer matters", told)
+        self.assertIn("Note: Moot now", told)
+        # Without a note, it is dismissed all the same.
+        self.keys(board, "x", "enter")
+        self.assertEqual(self.store.get("demo", 2)["dismissed"]["body"], "")
+
+    def test_escape_leaves_a_dismissal_unsent(self):
+        self.add()
+        board = self.board()
+        self.keys(board, "x", *"No", "esc")
+        self.assertEqual(board.mode, "normal")
+        self.assertEqual(self.store.get("demo", 1)["status"], "open")
+
+    def test_a_dismissal_of_a_question_answered_meanwhile_is_refused(self):
+        self.add()
+        board = self.board()
+        board.press("x")
+        board.paste("Not needed")
+        self.assertEqual(board.typed, "Not needed")
+        self.store.answer("demo", 1, "b")
+        board.press("enter")
+        self.assertEqual(board.message, ("Only open questions can be dismissed", "error"))
+        self.assertEqual(self.store.get("demo", 1)["status"], "answered")
+
     def test_letters_that_move_need_shift_to_answer(self):
         self.add(options=list("ABCDEFGH"))
         board = self.board()
@@ -302,6 +343,13 @@ class BoardTest(DatabaseTest):
         self.assertEqual((board.mode, board.focus), ("normal", "projects"))
         board.press("H")
         self.assertEqual((board.mode, board.letter), ("note", "h"))
+        # With options up to (x), x still dismisses and Shift+x picks (x).
+        self.add(options=["Option %d" % n for n in range(24)])
+        board = self.board()
+        self.keys(board, "j", "x")
+        self.assertEqual((board.number, board.mode), (2, "dismiss"))
+        self.keys(board, "esc", "X")
+        self.assertEqual((board.mode, board.letter), ("note", "x"))
 
     def test_panel_keys(self):
         self.add()
@@ -574,6 +622,16 @@ class SidebarTest(BoardTest):
         self.keys(board, "a", "B", "r", "enter")
         self.assertEqual((board.mode, board.focus), ("normal", "detail"))
         self.assertEqual(self.store.get("demo", 1)["status"], "open")
+
+    def test_dismissing_works_where_the_question_is_open_not_in_the_list(self):
+        self.add(title="One")
+        self.add(title="Two")
+        board = self.sidebar()
+        board.press("x")
+        self.assertEqual(board.mode, "normal")
+        self.keys(board, "enter", "x", "enter")
+        self.assertEqual(self.store.get("demo", 1)["status"], "archived")
+        self.assertEqual((board.focus, board.number), ("questions", 2))
 
     def test_answering_an_open_question_goes_back_to_the_list(self):
         self.add(title="One")
@@ -907,6 +965,17 @@ class ViewTest(DatabaseTest):
         lines, _ = self.screen()
         self.assertEqual(lines[-1], "Answered Q1: (b) Right / Note: Ok")
 
+    def test_the_bottom_line_asks_before_dismissing(self):
+        self.add(title="Left or right?")
+        self.board.reload()
+        lines, _ = self.screen(width=100)
+        self.assertIn("r follow up  x dismiss", lines[-1])
+        self.board.press("x")
+        lines, cursor = self.screen()
+        prompt = "Dismiss Q1: note, optional (Enter sends, Esc cancels):"
+        self.assertEqual(lines[-1], prompt)
+        self.assertEqual(cursor, (23, len(prompt) + 1))
+
     def test_a_long_note_shows_the_part_around_the_cursor(self):
         self.add(title="Left or right?")
         self.board.reload()
@@ -1102,6 +1171,13 @@ class PopupTest(BoardTest):
         board = Board(self.board_store, "demo", question=1)
         self.assertFalse(board.press("esc"))
         self.assertEqual(self.store.get("demo", 1)["status"], "open")
+
+    def test_one_question_closes_once_dismissed(self):
+        self.add(title="One")
+        board = Board(self.board_store, "demo", question=1)
+        self.assertTrue(board.press("x"))
+        self.assertFalse(board.press("enter"))
+        self.assertEqual(self.store.get("demo", 1)["status"], "archived")
 
     def test_one_question_closes_when_it_is_answered_elsewhere(self):
         self.add(title="One")
