@@ -4,6 +4,17 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `tempo dismiss N` closes an open question that no longer matters without answering it,
+  with an optional `--note` saying why. The question moves to Archived, marked dismissed,
+  and Claude is told the same way it hears about answers, so it stops waiting on the
+  question and doesn't ask it again. A dismissed question can be reopened like an answered
+  one. Dismissals are kept in a table of their own, so a session still running an older
+  Tempo keeps working with the database.
+
 ## [0.14.0] - 2026-11-30
 
 ### Added

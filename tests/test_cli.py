@@ -294,6 +294,18 @@ class CliTest(DatabaseTest):
         self.assertGreater(listed, 10)
         self.assertIn(cli.MORE_QUESTIONS % (200 - listed), context)
 
+    def test_dismiss_archives_the_question_and_tells_claude(self):
+        self.add(title="Which DB?")
+        code, out, _ = run("dismiss", "1", "--note", "We dropped the feature")
+        self.assertEqual(code, 0)
+        self.assertIn("Dismissed Q1.", out)
+        self.assertIn("dismissed", run("list", "--status", "archived")[1])
+        self.assertIn("user dismissed (v1): We dropped the feature", run("show", "1")[1])
+        inbox = run("inbox")[1]
+        self.assertIn("demo Q1 (Which DB?) dismissed: it no longer matters", inbox)
+        self.assertIn("Note: We dropped the feature", inbox)
+        self.assertEqual(run("dismiss", "1")[0], 2)
+
     def test_inbox_hands_over_everything_at_once(self):
         # `tempo inbox` and `tempo wait` print to a Bash tool, which has a larger limit.
         for number in range(1, 61):

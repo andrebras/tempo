@@ -258,15 +258,52 @@ class QuestionStore(StoreBase):
             )
         return self.get(project, number)
 
-    def reopen(self, project: str, number: int) -> Question:
-        """Open an answered question again so the user can give a new answer.
+    def dismiss(
+        self, project: str, number: int, body: str | None = "", *, delivered: bool = False
+    ) -> Question:
+        """Close an open question without an answer: it no longer matters. It moves to
+        Archived, and Claude is told, with the user's note if any, so it doesn't wait on the
+        question or ask it again. delivered: as for follow_up."""
+        body = (body or "").strip()
+        with self._transaction():
+            question = self._find(project, number)
+            if question["status"] != "open":
+                raise QuestionError("Only open questions can be dismissed")
+            stamp = common.now()
+            self.db.execute(
+                "INSERT INTO dismissals"
+                " (question_id, author, body, version, created_at, delivered_at)"
+                " VALUES (?, 'user', ?, ?, ?, ?)",
+                (
+                    question["id"],
+                    body,
+                    self._current_version(question["id"])["version"],
+                    stamp,
+                    stamp if delivered else None,
+                ),
+            )
+            self.db.execute(
+                "UPDATE questions SET status = 'archived', updated_at = ? WHERE id = ?",
+                (stamp, question["id"]),
+            )
+        return self.get(project, number)
 
-        The earlier answers stay in the thread; the next one is delivered as a change.
+    def reopen(self, project: str, number: int) -> Question:
+        """Open an answered or dismissed question again so the user can give a new answer.
+
+        The earlier answers and the dismissal stay in the thread; the next answer is
+        delivered as a change.
         """
         with self._transaction():
             question = self._find(project, number)
-            if question["status"] != "answered":
-                raise QuestionError("Only answered questions can be reopened")
+            dismissal = self._dismissal(question["id"])
+            if question["status"] != "answered" and dismissal is None:
+                raise QuestionError("Only answered or dismissed questions can be reopened")
+            if dismissal is not None:
+                self.db.execute(
+                    "UPDATE dismissals SET reopened_at = ? WHERE id = ?",
+                    (common.now(), dismissal["id"]),
+                )
             self.db.execute(
                 "UPDATE questions SET status = 'open', updated_at = ? WHERE id = ?",
                 (common.now(), question["id"]),
@@ -298,6 +335,14 @@ class QuestionStore(StoreBase):
         result["entries"] = entries
         answers = [entry for entry in entries if entry["kind"] == "answer"]
         result["answer"] = answers[-1] if answers else None
+        result["dismissals"] = [
+            _dismissal_dict(row)
+            for row in self.db.execute(
+                "SELECT * FROM dismissals WHERE question_id = ? ORDER BY id", (question["id"],)
+            )
+        ]
+        current = self._dismissal(question["id"])
+        result["dismissed"] = _dismissal_dict(current) if current is not None else None
         return result
 
     def list(self, project: str | None = None, status: str | None = "open") -> Questions:
@@ -313,7 +358,10 @@ class QuestionStore(StoreBase):
             # Its latest news, as in project_activity: asked, reworded, or Claude's context.
             " MAX(q.created_at, v.created_at, COALESCE((SELECT MAX(created_at) FROM entries"
             " WHERE question_id = q.id AND author = 'claude' AND kind IN ('context', 'reword')),"
-            " '')) AS activity"
+            " '')) AS activity,"
+            # When it was dismissed, while it stays dismissed.
+            " (SELECT MAX(created_at) FROM dismissals WHERE question_id = q.id"
+            " AND reopened_at IS NULL) AS dismissed_at"
             " FROM questions q"
             " JOIN versions v ON v.question_id = q.id"
             " AND v.version = (SELECT MAX(version) FROM versions WHERE question_id = q.id)"
@@ -327,10 +375,11 @@ class QuestionStore(StoreBase):
             sql += " AND q.status = ?"
             params.append(status)
         if status in ("answered", "archived"):
-            # Newest decision first, so the latest answer is at the top of the list.
+            # Newest decision first, so the latest answer or dismissal is at the top.
             sql += (
-                " ORDER BY q.project, (SELECT MAX(created_at) FROM entries"
-                " WHERE question_id = q.id AND kind = 'answer') DESC, q.number DESC"
+                " ORDER BY q.project, MAX(COALESCE((SELECT MAX(created_at) FROM entries"
+                " WHERE question_id = q.id AND kind = 'answer'), ''), COALESCE(dismissed_at, ''))"
+                " DESC, q.number DESC"
             )
         else:
             sql += " ORDER BY q.project, q.created_at, q.number"
@@ -342,6 +391,7 @@ class QuestionStore(StoreBase):
             item["version"] = row["version"]
             item["waiting"] = row["waiting"]
             item["activity"] = row["activity"]
+            item["dismissed"] = row["dismissed_at"] is not None
             item["quick"] = _quick(row["version"], json.loads(row["options"]), row["recommended"])
             rows.append(item)
         return rows if status in ("answered", "archived") else _by_goal(rows)
@@ -415,6 +465,15 @@ class QuestionStore(StoreBase):
             (project, goal, question_id),
         )
         self.db.execute("UPDATE questions SET start_here = ? WHERE id = ?", (reason, question_id))
+
+    def _dismissal(self, question_id: int) -> sqlite3.Row | None:
+        """The question's dismissal while it stands: not reopened since."""
+        row: sqlite3.Row | None = self.db.execute(
+            "SELECT * FROM dismissals WHERE question_id = ? AND reopened_at IS NULL"
+            " ORDER BY id DESC LIMIT 1",
+            (question_id,),
+        ).fetchone()
+        return row
 
     def _current_version(self, question_id: int) -> sqlite3.Row:
         version: sqlite3.Row = self.db.execute(
@@ -555,6 +614,16 @@ def _version_dict(row: sqlite3.Row) -> dict[str, Any]:
         "options": json.loads(row["options"]),
         "recommended": row["recommended"],
         "created_at": row["created_at"],
+    }
+
+
+def _dismissal_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "author": row["author"],
+        "body": row["body"],
+        "version": row["version"],
+        "created_at": row["created_at"],
+        "reopened_at": row["reopened_at"],
     }
 
 

@@ -217,6 +217,14 @@ def _user_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]
     reply.add_argument("--project")
     reply.set_defaults(run=run_reply)
 
+    dismiss = commands.add_parser(
+        "dismiss", help="Close a question that no longer matters, without answering it"
+    )
+    dismiss.add_argument("number", type=_number)
+    dismiss.add_argument("--note", default="", help="Why, for Claude")
+    dismiss.add_argument("--project")
+    dismiss.set_defaults(run=run_dismiss)
+
     status = commands.add_parser(
         "status", help="Print a short badge for the tmux status bar, such as '? 3'"
     )
@@ -377,7 +385,10 @@ def run_list(args: argparse.Namespace) -> None:
     if not questions:
         print("No %s questions." % args.status)
     for question in questions:
-        facts = [question["status"], "v%d" % question["version"]]
+        facts = [
+            "dismissed" if question["dismissed"] else question["status"],
+            "v%d" % question["version"],
+        ]
         if question["goal"]:
             facts.append("goal: %s" % question["goal"])
         if question["start_here"]:
@@ -526,6 +537,11 @@ def run_answer(args: argparse.Namespace) -> None:
 def run_reply(args: argparse.Namespace) -> None:
     question = _store().follow_up(_project(args.project), args.number, args.body)
     print("Added your follow-up to %s." % question["label"])
+
+
+def run_dismiss(args: argparse.Namespace) -> None:
+    question = _store().dismiss(_project(args.project), args.number, args.note)
+    print("Dismissed %s. It is archived; Claude will be told." % question["label"])
 
 
 def run_status(args: argparse.Namespace) -> None:
@@ -1670,6 +1686,12 @@ def _describe_inbox(store: Store, entries: Entries, limit: int | None = None) ->
                     else "`tempo reword %d --context`" % entry["number"]
                 )
                 line += "\n  The note asks something: answer it in the question with %s." % how
+        elif entry["kind"] == "dismiss":
+            line = "- %s dismissed: it no longer matters, so don't wait on it or ask it again." % (
+                heading
+            )
+            if entry["body"]:
+                line += "\n  Note: %s" % entry["body"]
         else:
             line = "- %s asks for more: %s" % (heading, entry["body"])
         lines.append(line)
@@ -1726,7 +1748,8 @@ def open_for(created_at: str) -> str:
 
 
 def format_question(question: Question) -> str:
-    facts = [question["status"], "version %d" % question["version"], describe_goal(question)]
+    status = "dismissed" if question["dismissed"] else question["status"]
+    facts = [status, "version %d" % question["version"], describe_goal(question)]
     if question["status"] == "open":
         facts += ["quick"] if question["quick"] else []
         facts.append(open_for(question["created_at"]))
@@ -1746,16 +1769,37 @@ def format_question(question: Question) -> str:
                 "  [recommended]" if option["letter"] == question["recommended"] else "",
             )
         )
-    if question["entries"]:
-        lines += ["", "Thread:"]
-        for entry in question["entries"]:
-            text = entry["body"]
-            if entry["choice"]:
-                text = "(%s) %s" % (entry["choice"], text)
-            lines.append(
+    # The thread in time order: the entries, and any dismissal (with its reopening).
+    thread: list[tuple[str, str]] = []
+    for entry in question["entries"]:
+        text = entry["body"]
+        if entry["choice"]:
+            text = "(%s) %s" % (entry["choice"], text)
+        thread.append(
+            (
+                entry["created_at"],
                 "- %s %s %s (v%d): %s"
-                % (entry["created_at"], entry["author"], entry["kind"], entry["version"], text)
+                % (entry["created_at"], entry["author"], entry["kind"], entry["version"], text),
             )
+        )
+    for dismissal in question["dismissals"]:
+        thread.append(
+            (
+                dismissal["created_at"],
+                "- %s %s dismissed (v%d): %s"
+                % (
+                    dismissal["created_at"],
+                    dismissal["author"],
+                    dismissal["version"],
+                    dismissal["body"],
+                ),
+            )
+        )
+        if dismissal["reopened_at"]:
+            thread.append((dismissal["reopened_at"], "- %s reopened" % dismissal["reopened_at"]))
+    if thread:
+        lines += ["", "Thread:"]
+        lines += [line for _, line in sorted(thread, key=lambda item: item[0])]
     return "\n".join(lines)
 
 

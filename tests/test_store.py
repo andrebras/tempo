@@ -165,6 +165,70 @@ class ThreadTest(DatabaseTest):
         self.assertEqual([e["choice"] for e in question["entries"]], ["a", "b"])
         self.assertEqual(question["answer"]["choice"], "b")
 
+    def test_a_dismissed_question_is_archived_and_says_so(self):
+        self.add()
+        question = self.store.dismiss("demo", 1, "  Not needed any more  ")
+        self.assertEqual(question["status"], "archived")
+        self.assertIsNone(question["answer"])
+        self.assertEqual(question["dismissed"]["body"], "Not needed any more")
+        self.assertEqual(question["dismissed"]["author"], "user")
+        [listed] = self.store.list("demo", "archived")
+        self.assertTrue(listed["dismissed"])
+        self.assertEqual(self.store.list("demo", "open"), [])
+
+    def test_only_open_questions_can_be_dismissed(self):
+        self.add()
+        self.store.answer("demo", 1, "a")
+        with self.assertRaisesRegex(QuestionError, "Only open questions"):
+            self.store.dismiss("demo", 1)
+        self.store.archive_answered("demo")
+        with self.assertRaisesRegex(QuestionError, "Only open questions"):
+            self.store.dismiss("demo", 1)
+
+    def test_a_dismissed_question_can_be_reopened_and_answered(self):
+        self.add()
+        self.store.dismiss("demo", 1)
+        question = self.store.reopen("demo", 1)
+        self.assertEqual(question["status"], "open")
+        self.assertIsNone(question["dismissed"])
+        self.assertIsNotNone(question["dismissals"][0]["reopened_at"])
+        self.assertFalse(self.store.list("demo", "open")[0]["dismissed"])
+        self.assertEqual(self.store.answer("demo", 1, "a")["status"], "answered")
+
+    def test_a_question_archived_after_its_answer_cannot_be_reopened(self):
+        self.add()
+        self.store.answer("demo", 1, "a")
+        self.store.archive_answered("demo")
+        with self.assertRaises(QuestionError):
+            self.store.reopen("demo", 1)
+
+    def test_a_dismissal_waits_for_delivery_after_earlier_entries(self):
+        self.add()
+        self.add(project="other")
+        self.store.follow_up("demo", 1, "Why?")
+        self.store.dismiss("demo", 1, "Never mind")
+        self.store.dismiss("other", 1)
+        pending = self.store.undelivered("demo")
+        self.assertEqual([entry["kind"] for entry in pending], ["followup", "dismiss"])
+        self.assertEqual(pending[1]["body"], "Never mind")
+        self.assertEqual(len(self.store.take_undelivered("demo")), 2)
+        self.assertEqual(self.store.undelivered("demo"), [])
+        self.assertEqual(len(self.store.undelivered("other")), 1)
+
+    def test_a_dismissal_left_out_of_a_hand_over_stays_undelivered(self):
+        self.add()
+        self.add()
+        self.store.answer("demo", 1, "a")
+        self.store.dismiss("demo", 2)
+        with self.store.delivering("demo") as entries:
+            del entries[1:]
+        self.assertEqual([entry["kind"] for entry in self.store.undelivered("demo")], ["dismiss"])
+
+    def test_a_dismissal_typed_in_the_session_can_be_written_already_delivered(self):
+        self.add()
+        self.store.dismiss("demo", 1, delivered=True)
+        self.assertEqual(self.store.undelivered("demo"), [])
+
     def test_only_answered_questions_can_be_reopened(self):
         self.add()
         with self.assertRaises(QuestionError):
@@ -436,6 +500,18 @@ class ListTest(DatabaseTest):
         self.assertEqual(
             [q["status"] for q in self.store.list("demo", "all")], ["archived", "answered", "open"]
         )
+
+    def test_archived_lists_the_newest_answer_or_dismissal_first(self):
+        for _ in range(3):
+            self.add()
+        with mock.patch("tempo.store.common.now", return_value="2026-01-01T00:00:00Z"):
+            self.store.answer("demo", 1, "a")
+        with mock.patch("tempo.store.common.now", return_value="2026-01-03T00:00:00Z"):
+            self.store.dismiss("demo", 2)
+        with mock.patch("tempo.store.common.now", return_value="2026-01-02T00:00:00Z"):
+            self.store.answer("demo", 3, "a")
+        self.store.archive_answered("demo")
+        self.assertEqual([q["number"] for q in self.store.list("demo", "archived")], [2, 3, 1])
 
     def test_archive_moves_only_answered_questions(self):
         self.add()

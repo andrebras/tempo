@@ -104,6 +104,20 @@ CREATE TABLE IF NOT EXISTS entries (
   created_at TEXT NOT NULL,
   delivered_at TEXT
 );
+-- A question closed without an answer. It is archived, and this row says so, with the
+-- user's optional note, until it is reopened (reopened_at). A table of its own, not a new
+-- status or entry kind, so an older Tempo still running on the database keeps working: it
+-- sees an archived question and never reads this table.
+CREATE TABLE IF NOT EXISTS dismissals (
+  id INTEGER PRIMARY KEY,
+  question_id INTEGER NOT NULL REFERENCES questions(id),
+  author TEXT NOT NULL CHECK (author IN ('claude', 'user')),
+  body TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  delivered_at TEXT,
+  reopened_at TEXT
+);
 CREATE TABLE IF NOT EXISTS folders (
   folder TEXT PRIMARY KEY,
   project TEXT,
@@ -119,6 +133,7 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS entries_undelivered ON entries (delivered_at) WHERE delivered_at IS NULL;
+CREATE INDEX IF NOT EXISTS dismissals_question ON dismissals (question_id);
 """
 
 
