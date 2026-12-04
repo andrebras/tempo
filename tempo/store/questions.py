@@ -141,6 +141,17 @@ class QuestionStore(StoreBase):
             self.db.execute("UPDATE questions SET status = 'open' WHERE id = ?", (question["id"],))
         return self.get(project, number)
 
+    def withdraw(self, project: str, number: int, reason: str) -> Question:
+        """Claude closes one of its open questions that no longer matters, saying why. It
+        moves to Archived, marked withdrawn with the reason, and the user can reopen it."""
+        reason = _required(reason, "reason (why the question no longer matters)")
+        with self._transaction():
+            question = self._find(project, number)
+            if question["status"] != "open":
+                raise QuestionError("Only open questions can be withdrawn")
+            self._close_unanswered(question, "claude", reason, delivered=True)
+        return self.get(project, number)
+
     def set_goal(
         self,
         project: str,
@@ -269,23 +280,7 @@ class QuestionStore(StoreBase):
             question = self._find(project, number)
             if question["status"] != "open":
                 raise QuestionError("Only open questions can be dismissed")
-            stamp = common.now()
-            self.db.execute(
-                "INSERT INTO dismissals"
-                " (question_id, author, body, version, created_at, delivered_at)"
-                " VALUES (?, 'user', ?, ?, ?, ?)",
-                (
-                    question["id"],
-                    body,
-                    self._current_version(question["id"])["version"],
-                    stamp,
-                    stamp if delivered else None,
-                ),
-            )
-            self.db.execute(
-                "UPDATE questions SET status = 'archived', updated_at = ? WHERE id = ?",
-                (stamp, question["id"]),
-            )
+            self._close_unanswered(question, "user", body, delivered=delivered)
         return self.get(project, number)
 
     def reopen(self, project: str, number: int) -> Question:
@@ -361,7 +356,9 @@ class QuestionStore(StoreBase):
             " '')) AS activity,"
             # When it was dismissed, while it stays dismissed.
             " (SELECT MAX(created_at) FROM dismissals WHERE question_id = q.id"
-            " AND reopened_at IS NULL) AS dismissed_at"
+            " AND reopened_at IS NULL) AS dismissed_at,"
+            " (SELECT author FROM dismissals WHERE question_id = q.id"
+            " AND reopened_at IS NULL ORDER BY id DESC LIMIT 1) AS dismissed_by"
             " FROM questions q"
             " JOIN versions v ON v.question_id = q.id"
             " AND v.version = (SELECT MAX(version) FROM versions WHERE question_id = q.id)"
@@ -392,6 +389,8 @@ class QuestionStore(StoreBase):
             item["waiting"] = row["waiting"]
             item["activity"] = row["activity"]
             item["dismissed"] = row["dismissed_at"] is not None
+            # Who closed it: "user" (dismissed) or "claude" (withdrawn), else None.
+            item["dismissed_by"] = row["dismissed_by"]
             item["quick"] = _quick(row["version"], json.loads(row["options"]), row["recommended"])
             rows.append(item)
         return rows if status in ("answered", "archived") else _by_goal(rows)
@@ -465,6 +464,30 @@ class QuestionStore(StoreBase):
             (project, goal, question_id),
         )
         self.db.execute("UPDATE questions SET start_here = ? WHERE id = ?", (reason, question_id))
+
+    def _close_unanswered(
+        self, question: sqlite3.Row, author: str, body: str, *, delivered: bool
+    ) -> None:
+        """Archive an open question with a dismissal row: the user's (dismissed) or
+        Claude's (withdrawn). Claude's needs no hand-over, as Claude wrote it."""
+        stamp = common.now()
+        self.db.execute(
+            "INSERT INTO dismissals"
+            " (question_id, author, body, version, created_at, delivered_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                question["id"],
+                author,
+                body,
+                self._current_version(question["id"])["version"],
+                stamp,
+                stamp if delivered or author == "claude" else None,
+            ),
+        )
+        self.db.execute(
+            "UPDATE questions SET status = 'archived', updated_at = ? WHERE id = ?",
+            (stamp, question["id"]),
+        )
 
     def _dismissal(self, question_id: int) -> sqlite3.Row | None:
         """The question's dismissal while it stands: not reopened since."""

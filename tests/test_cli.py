@@ -306,6 +306,16 @@ class CliTest(DatabaseTest):
         self.assertIn("Note: We dropped the feature", inbox)
         self.assertEqual(run("dismiss", "1")[0], 2)
 
+    def test_withdraw_needs_a_reason_and_shows_it(self):
+        self.add()
+        self.assertEqual(run("withdraw", "1", "--note", " ")[0], 2)
+        code, out, _ = run("withdraw", "1", "--note", "Settled by Q2")
+        self.assertEqual(code, 0)
+        self.assertIn("Withdrew Q1.", out)
+        self.assertIn("[withdrawn,", run("list", "--status", "archived")[1])
+        self.assertIn("claude withdrawn (v1): Settled by Q2", run("show", "1")[1])
+        self.assertEqual(run("inbox")[1].strip(), "Nothing new from the user.")
+
     def test_inbox_hands_over_everything_at_once(self):
         # `tempo inbox` and `tempo wait` print to a Bash tool, which has a larger limit.
         for number in range(1, 61):

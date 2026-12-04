@@ -229,6 +229,22 @@ class ThreadTest(DatabaseTest):
         self.store.dismiss("demo", 1, delivered=True)
         self.assertEqual(self.store.undelivered("demo"), [])
 
+    def test_claude_withdraws_a_question_with_a_reason_the_user_can_reopen(self):
+        self.add()
+        with self.assertRaisesRegex(QuestionError, "reason"):
+            self.store.withdraw("demo", 1, "  ")
+        question = self.store.withdraw("demo", 1, "Found the answer in the code")
+        self.assertEqual(question["status"], "archived")
+        self.assertEqual(question["dismissed"]["author"], "claude")
+        [listed] = self.store.list("demo", "archived")
+        self.assertEqual(listed["dismissed_by"], "claude")
+        # Claude wrote it, so there is nothing to hand over.
+        self.assertEqual(self.store.undelivered("demo"), [])
+        self.assertEqual(self.store.reopen("demo", 1)["status"], "open")
+        self.store.answer("demo", 1, "a")
+        with self.assertRaisesRegex(QuestionError, "Only open questions"):
+            self.store.withdraw("demo", 1, "Late")
+
     def test_only_answered_questions_can_be_reopened(self):
         self.add()
         with self.assertRaises(QuestionError):
