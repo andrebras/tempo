@@ -26,6 +26,9 @@ All notable changes to Tempo are listed here. The format follows
   screen then moves on as after an answer, and the popup closes. A question's thread shows
   when it was dismissed by you or withdrawn by Claude, with the note, and when it was
   reopened.
+- `/tempo:dismiss 57` dismisses a question from the Claude Code session, with an optional
+  note after the number saying why. Claude hears about it right away, once, and stops
+  waiting on the question.
 
 ## [0.14.0] - 2026-11-30
 
