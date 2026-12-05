@@ -200,10 +200,12 @@ answer reaches Claude once, right away.
 /tempo:answer 57a keep the old flag  # with a note
 /tempo:dive 57                       # ask for more ("Tell me more.")
 /tempo:dive 57 why not b?            # ask something specific
+/tempo:dismiss 57 not needed now     # close Q57 without answering; the note is optional
 ```
 
 After `/tempo:answer` Claude acts on the answer. After `/tempo:dive` Claude answers in the
-question itself, so the sidebar, `tempo tui` and the page show the new explanation.
+question itself, so the sidebar, `tempo tui` and the page show the new explanation. After
+`/tempo:dismiss` Claude stops waiting on the question and doesn't ask it again.
 
 ### The page (optional)
 

@@ -1,15 +1,15 @@
 """The user's slash commands in a Claude Code session: /tempo:list, /tempo:show,
-/tempo:answer and /tempo:dive.
+/tempo:answer, /tempo:dive and /tempo:dismiss.
 
 Each one is a skill (skills/<name>/SKILL.md) that runs `tempo slash <name>` before
 Claude reads it, with the text typed after the command on stdin through a quoted
 heredoc, so the shell doesn't read the user's words. Claude Code puts the words in place
 as typed, so a line that is exactly the heredoc's end marker would end them early; the
 marker is one nobody types by chance. What this prints becomes the skill's text, so
-Claude sees what was recorded. Answers and follow-ups are written already delivered: the output
-hands them to Claude, and the hooks must not hand them over again. On an error (an
-unknown question or option) nothing is written, and the output says so and why, for
-Claude to pass on.
+Claude sees what was recorded. Answers, follow-ups and dismissals are written already
+delivered: the output hands them to Claude, and the hooks must not hand them over again.
+On an error (an unknown question or option) nothing is written, and the output says so
+and why, for Claude to pass on.
 
 Also here: reading an option the way the user names it, by letter or by its text, which
 `tempo answer` uses too.
@@ -38,7 +38,7 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     slash = commands.add_parser(
         "slash", help="Run by the plugin's slash commands (reads the typed text on stdin)"
     )
-    slash.add_argument("name", choices=["list", "show", "answer", "dive"])
+    slash.add_argument("name", choices=list(COMMANDS))
     slash.add_argument("--cwd", help="The session's project folder; defaults to this one")
     slash.set_defaults(run=run_slash)
 
@@ -118,6 +118,20 @@ def slash_dive(store: Store, project: str, typed: str) -> str:
     )
 
 
+def slash_dismiss(store: Store, project: str, typed: str) -> str:
+
+    number, rest = split_number(typed)
+    question = store.dismiss(project, number, rest.strip(), delivered=True)
+    note = question["dismissed"]["body"]
+    return "Dismissed %s in %s (%s)%s\n\n%s" % (
+        question["label"],
+        project,
+        question["title"],
+        ". Note: %s" % note if note else ".",
+        _shown(question),
+    )
+
+
 def _shown(question: Question) -> str:
     """The question in full, then where the user finds it, for Claude to link."""
     from tempo import cli
@@ -125,7 +139,13 @@ def _shown(question: Question) -> str:
     return "%s\n\nLink: %s" % (cli.format_question(question), cli._pointer(question))
 
 
-COMMANDS = {"list": slash_list, "show": slash_show, "answer": slash_answer, "dive": slash_dive}
+COMMANDS = {
+    "list": slash_list,
+    "show": slash_show,
+    "answer": slash_answer,
+    "dive": slash_dive,
+    "dismiss": slash_dismiss,
+}
 
 
 def split_number(typed: str) -> tuple[int, str]:

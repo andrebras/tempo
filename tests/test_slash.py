@@ -10,7 +10,7 @@ from tests.helpers import DatabaseTest
 from tests.test_cli import run
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKILLS = ("list", "show", "answer", "dive")
+SKILLS = ("list", "show", "answer", "dive", "dismiss")
 # The line that ends the typed text in each skill's shell block: one nobody types or pastes
 # by chance. The old one, TEMPO_TYPED_TEXT, was a plain name.
 END = "TEMPO_END_OF_TYPED_TEXT_9C4F2A7E"
@@ -136,6 +136,24 @@ class SlashCommandTest(DatabaseTest):
         code, out, _ = self.slash("dive", "1b")
         self.assertIn(": About (b) Right: Tell me more.", out)
         self.assertEqual(run("inbox")[1], "Nothing new from the user.\n")
+
+    def test_dismiss_records_it_already_delivered_with_an_optional_note(self):
+        code, out, _ = self.slash("dismiss", "Q1 not needed any more\n")
+        self.assertEqual(code, 0)
+        self.assertIn("Dismissed Q1 in demo (Left or right?). Note: not needed any more", out)
+        self.assertEqual(self.store.get("demo", 1)["dismissed"]["author"], "user")
+        code, out, _ = self.slash("dismiss", "2")
+        self.assertIn("Dismissed Q2 in demo (Ship it?).\n", out)
+        # The output gave it to Claude: the hook and tempo inbox pass on nothing more.
+        self.assertEqual(run("hook", "user-prompt-submit", stdin="{}")[1], "")
+        self.assertEqual(run("inbox")[1], "Nothing new from the user.\n")
+
+    def test_dismiss_refuses_a_closed_question(self):
+        self.store.answer("demo", 1, "a")
+        code, out, _ = self.slash("dismiss", "1")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("Nothing was recorded: "), out)
+        self.assertIsNone(self.store.get("demo", 1)["dismissed"])
 
     def test_text_is_taken_as_written_never_run(self):
         typed = '1 it\'s "odd" $(touch x) `id` ; rm -rf /\n'

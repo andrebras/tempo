@@ -52,9 +52,10 @@ Claude Code refuses when Claude tries.
 | `/tempo:show 57` | One question with its options and thread (`57b` works too) |
 | `/tempo:answer 57a [note]` | Answer with option (a), with an optional note. `57 a`, `Q57a` and `Q57 a)` work too, and so does the start of the option's text, such as `61 yes` |
 | `/tempo:dive 57 [follow-up]` | Ask for more; without text it asks "Tell me more.", and `57b` asks about option (b) |
+| `/tempo:dismiss 57 [note]` | Close the question without answering it, because it no longer matters, with an optional note saying why. It moves to Archived, and you can reopen it |
 | `/tempo:install` | Runs `tempo install --tmux`: puts `tempo` in your shell, turns the sidebar on and shows the tmux line to add yourself |
 
-The answer or follow-up is saved before Claude reads anything, so it reaches Claude once,
+The answer, follow-up or dismissal is saved before Claude reads anything, so it reaches Claude once,
 right away. An unknown question or option saves nothing and shows Tempo's error. With
 `disableSkillShellExecution` on in your Claude Code settings, these commands can't run. One
 known limit: a line of typed text that is exactly `TEMPO_END_OF_TYPED_TEXT_9C4F2A7E` ends the
