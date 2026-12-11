@@ -4,6 +4,15 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Claude no longer ends every update with the full list of open questions, which the page,
+  the TUI (terminal UI) and the sidebars already show. It ends with one short line naming
+  only the questions added, answered or dismissed since its last update, as in
+  "Added Q3; Q2 answered.", and leaves the line out when none changed.
+
 ## [0.15.0] - 2026-12-05
 
 ### Added

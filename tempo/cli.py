@@ -1314,12 +1314,14 @@ def session_note(project: str, port: int, limit: int | None = None) -> str:
         " forward, named the same way across questions (e.g. 'Release 0.4')."
         ' Mark one question in a goal `--start-here "unlocks …"` only when its answer'
         " really unlocks or sets the pattern for the others.",
-        "- End every update with the open questions of this project, one line each: %s"
+        "- End an update with one short line naming only the questions added, answered or"
+        " dismissed since your last update, as in %s Leave the line out when none changed."
+        " Don't list the other open questions: the user's Tempo views already show them."
         % (
-            "the number as a link to the question, then the title, as in"
-            " `- [Q3](http://127.0.0.1:%d/#/shop/3) Pick a colour`. Never print a bare link." % port
+            "`Added [Q3](http://127.0.0.1:%d/#/shop/3); Q2 answered.`, each added question's"
+            " number as a link. Never print a bare link." % port
             if on
-            else "the number, then the title, as in `- Q3 Pick a colour`."
+            else "`Added Q3; Q2 answered.`"
         ),
     ]
     if hint:
