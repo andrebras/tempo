@@ -1260,7 +1260,8 @@ class CliTest(DatabaseTest):
         self.assertNotIn("127.0.0.1", note)
         self.assertIn("never give page links", note)
         self.assertIn("- Q1 Which way? `tempo show 1`, answer with `tempo answer 1 <letter>`", note)
-        self.assertIn("the number, then the title, as in `- Q3 Pick a colour`", note)
+        self.assertIn("as in `Added Q3; Q2 answered.`", note)
+        self.assertIn("Don't list the other open questions", note)
         self.assertIn("hook session-start demo note sent, page off", self.hook_log())
 
     def test_a_page_that_fails_to_start_does_not_stop_the_session_note(self):
@@ -1283,9 +1284,9 @@ class CliTest(DatabaseTest):
         with mock.patch.object(cli, "start_server"):
             _, out, _ = run("hook", "session-start", stdin="{}")
         note = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("the number as a link to the question, then the title", note)
+        self.assertIn("each added question's number as a link", note)
         # The page's own port, not the default one: TEMPO_PORT here.
-        self.assertIn("`- [Q3](http://127.0.0.1:%d/#/shop/3) Pick a colour`" % TEST_PORT, note)
+        self.assertIn("`Added [Q3](http://127.0.0.1:%d/#/shop/3); Q2 answered.`" % TEST_PORT, note)
         self.assertIn("Never print a bare link.", note)
         # An answer is an answer: no extra approval step for some kinds of action.
         self.assertNotIn("never approves", note)
