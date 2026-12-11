@@ -12,6 +12,11 @@ All notable changes to Tempo are listed here. The format follows
   the TUI (terminal UI) and the sidebars already show. It ends with one short line naming
   only the questions added, answered or dismissed since its last update, as in
   "Added Q3; Q2 answered.", and leaves the line out when none changed.
+- Open questions are listed newest first, so a new question no longer lands at the bottom.
+  The goal with the newest news (asked, reworded, or Claude added context) comes first, and
+  inside a goal the newest question comes first, after the "Start here" one. "Other", the
+  questions without a goal, is sorted the same way instead of always coming last. This
+  applies to the page, `tempo tui`, the sidebars and `tempo list`.
 
 ## [0.15.0] - 2026-12-05
 

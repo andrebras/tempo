@@ -584,27 +584,27 @@ def _quick(version: int, options: Options, recommended: str | None) -> bool:
 
 
 def _by_goal(questions: Questions) -> Questions:
-    """Open questions grouped by goal within each project: groups in order of their
-    oldest question, the questions without a goal last; within a group the "start here"
-    question first, then oldest first. The questions arrive per project, oldest first."""
+    """Open questions grouped by goal within each project, newest news first, so a new
+    question never lands at the bottom: groups in order of their latest activity (asked,
+    reworded, or Claude added context), the questions without a goal sorted like any other
+    group; within a group the "start here" question first, then the newest. A tie on time
+    goes to the higher number. The questions arrive per project."""
+
+    def latest(question: Question) -> tuple[str, int]:
+        return question["activity"] or "", question["number"]
+
     projects: dict[str, int] = {}
-    groups: dict[tuple[str, str | None], int] = {}
+    groups: dict[tuple[str, str | None], tuple[str, int]] = {}
     for index, question in enumerate(questions):
         projects.setdefault(question["project"], index)
-        groups.setdefault((question["project"], question["goal"]), index)
-
-    def key(item: tuple[int, Question]) -> tuple[int, bool, int, bool, int]:
-        index, question = item
-        project, goal = question["project"], question["goal"]
-        return (
-            projects[project],
-            goal is None,
-            groups[(project, goal)],
-            not question["start_here"],
-            index,
-        )
-
-    return [question for _, question in sorted(enumerate(questions), key=key)]
+        group = (question["project"], question["goal"])
+        groups[group] = max(groups.get(group, ("", 0)), latest(question))
+    # Stable sorts, last key first: newest question, start here, newest group, project.
+    ordered = sorted(questions, key=latest, reverse=True)
+    ordered.sort(key=lambda q: not q["start_here"])
+    ordered.sort(key=lambda q: groups[(q["project"], q["goal"])], reverse=True)
+    ordered.sort(key=lambda q: projects[q["project"]])
+    return ordered
 
 
 def _recommended(recommended: str | None, options: Options) -> str | None:

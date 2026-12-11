@@ -33,6 +33,11 @@ class DatabaseTest(unittest.TestCase):
             else:
                 os.environ[key] = value
 
+    def at(self, time, action, *args, **kwargs):
+        """Run action as if the clock said time (an ISO 8601 string)."""
+        with mock.patch("tempo.store.common.now", return_value=time):
+            return action(*args, **kwargs)
+
     def add(self, **overrides):
         fields = dict(
             project="demo",
