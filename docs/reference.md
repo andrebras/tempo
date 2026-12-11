@@ -114,7 +114,9 @@ something new arrived there since you last viewed it. **All projects ▾** lists
 ## Goals
 
 Each question names its **goal**, the piece of work its answer moves forward, such as
-"Release 0.4". Open questions are grouped by goal, oldest first, with "Other" last. Claude may
+"Release 0.4". Open questions are grouped by goal. The goal with the newest news (asked,
+reworded, or Claude added context) comes first, and inside a goal the newest question comes
+first; "Other" holds the questions without a goal and is sorted the same way. Claude may
 mark one question per goal **Start here** when its answer unlocks the others. **quick** marks
 a question with a recommended option, at most three options and no rewording. Goals replace
 the old priorities: `--priority` and `tempo priority` only print a note.

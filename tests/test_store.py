@@ -22,10 +22,6 @@ from tests.helpers import DatabaseTest
 
 
 class ActivityTest(DatabaseTest):
-    def at(self, time, action, *args, **kwargs):
-        with mock.patch("tempo.store.common.now", return_value=time):
-            return action(*args, **kwargs)
-
     def test_each_project_has_its_latest_news_from_claude(self):
         self.at("2026-01-01T00:00:00Z", self.add)
         self.at("2026-01-02T00:00:00Z", self.add, project="other")
@@ -52,7 +48,8 @@ class ActivityTest(DatabaseTest):
 
     def test_each_listed_question_has_its_latest_news_from_claude(self):
         def activity():
-            return [q["activity"] for q in self.store.list("demo")]
+            by_number = sorted(self.store.list("demo"), key=lambda q: q["number"])
+            return [q["activity"] for q in by_number]
 
         self.at("2026-01-01T00:00:00Z", self.add)
         self.at("2026-01-02T00:00:00Z", self.add)
@@ -358,39 +355,48 @@ class ListTest(DatabaseTest):
         self.store.mark_delivered(
             [e["id"] for e in self.store.undelivered("demo") if e["number"] == 3]
         )
-        self.assertEqual([q["waiting"] for q in self.store.list("demo")], [None, "sent", "seen"])
+        self.assertEqual([q["waiting"] for q in self.store.list("demo")], ["seen", "sent", None])
         self.store.add_context("demo", 3, "Because.")
-        self.assertIsNone(self.store.list("demo")[2]["waiting"])
+        self.assertIsNone(self.store.list("demo")[0]["waiting"])
 
-    def test_groups_open_questions_by_goal_oldest_group_first_and_no_goal_last(self):
-        self.add(title="Loose")
-        self.add(title="Release one", goal="Release 0.4")
-        self.add(title="Settings one", goal="Q5 settings")
-        self.add(title="Release two", goal="Release 0.4")
-        self.add(title="Settings two", goal="Q5 settings")
-        self.add(title="Other project", project="other", goal="Release 0.4")
+    def test_groups_open_questions_by_goal_newest_group_and_question_first(self):
+        def titles():
+            return [q["title"] for q in self.store.list(status="open")]
+
+        self.at("2026-01-01T00:00:00Z", self.add, title="Release one", goal="Release 0.4")
+        self.at("2026-01-02T00:00:00Z", self.add, title="Settings one", goal="Q5 settings")
+        self.at("2026-01-03T00:00:00Z", self.add, title="Release two", goal="Release 0.4")
+        self.at("2026-01-04T00:00:00Z", self.add, title="Loose")
+        self.at("2026-01-05T00:00:00Z", self.add, title="Other project", project="other")
+        # Questions without a goal are sorted like any other group, not always last.
         self.assertEqual(
-            [q["title"] for q in self.store.list(status="open")],
-            [
-                "Release one",
-                "Release two",
-                "Settings one",
-                "Settings two",
-                "Loose",
-                "Other project",
-            ],
+            titles(),
+            ["Loose", "Release two", "Release one", "Settings one", "Other project"],
         )
+        # News on an older question moves it and its goal to the top.
+        self.at(
+            "2026-01-06T00:00:00Z", self.store.reword, "demo", 2, "Clearer", title="Settings one"
+        )
+        self.assertEqual(
+            titles(),
+            ["Settings one", "Loose", "Release two", "Release one", "Other project"],
+        )
+
+    def test_questions_asked_in_the_same_second_put_the_higher_number_first(self):
+        self.add(goal="Release")
+        self.add(goal="Release")
+        self.assertEqual([q["number"] for q in self.store.list("demo")], [2, 1])
 
     def test_start_here_comes_first_in_its_goal_and_only_one_per_goal(self):
         self.add(goal="Release")
         self.add(goal="Release")
         self.add(goal="Docs", start_here="unlocks the docs")
         self.add(goal="Release", start_here="unlocks Q1 and Q2")
-        self.assertEqual([q["number"] for q in self.store.list("demo")], [4, 1, 2, 3])
+        self.assertEqual([q["number"] for q in self.store.list("demo")], [4, 2, 1, 3])
         self.store.set_goal("demo", 2, start_here="  sets the  pattern ")
         marked = {q["number"]: q["start_here"] for q in self.store.list("demo")}
         self.assertEqual(marked, {1: None, 2: "sets the pattern", 3: "unlocks the docs", 4: None})
-        self.assertEqual([q["number"] for q in self.store.list("demo")], [2, 1, 4, 3])
+        self.assertEqual([q["number"] for q in self.store.list("demo")], [2, 4, 1, 3])
 
     def test_start_here_needs_a_goal_and_a_reason(self):
         with self.assertRaises(QuestionError):
@@ -514,7 +520,7 @@ class ListTest(DatabaseTest):
             " (SELECT id FROM questions WHERE number = 1)"
         )
         self.assertEqual(
-            [q["status"] for q in self.store.list("demo", "all")], ["archived", "answered", "open"]
+            [q["status"] for q in self.store.list("demo", "all")], ["open", "answered", "archived"]
         )
 
     def test_archived_lists_the_newest_answer_or_dismissal_first(self):
@@ -535,7 +541,7 @@ class ListTest(DatabaseTest):
         self.store.answer("demo", 1, "a")
         self.assertEqual(self.store.archive_answered("demo"), 1)
         self.assertEqual(
-            [q["status"] for q in self.store.list("demo", "all")], ["archived", "open"]
+            [q["status"] for q in self.store.list("demo", "all")], ["open", "archived"]
         )
 
 
@@ -563,7 +569,7 @@ class ProjectsTest(DatabaseTest):
         self.store.see_folder("oakshop")
         self.store.rename_project("oakshop", "Oak Shop")
         self.assertEqual(self.store.projects(), ["Oak Shop"])
-        self.assertEqual([q["label"] for q in self.store.list("Oak Shop")], ["Q1", "Q40"])
+        self.assertEqual([q["label"] for q in self.store.list("Oak Shop")], ["Q40", "Q1"])
         self.assertEqual(self.add(project="Oak Shop")["label"], "Q41")
         self.assertEqual(self.store.undelivered("Oak Shop")[0]["project"], "Oak Shop")
         self.assertEqual(self.store.project_for("oakshop"), "Oak Shop")
@@ -624,7 +630,7 @@ class ProjectsTest(DatabaseTest):
         self.store.set_next("Oak Shop", 10)
         moves = self.store.rename_project("oakshop", "Oak Shop")
         self.assertEqual(moves, [{"from": 1, "to": 10}, {"from": 2, "to": 11}])
-        self.assertEqual([q["number"] for q in self.store.list("Oak Shop", "all")], [10, 11])
+        self.assertEqual([q["number"] for q in self.store.list("Oak Shop", "all")], [11, 10])
         self.assertEqual(self.add(project="Oak Shop")["label"], "Q12")
 
     def test_rename_joins_two_projects_that_both_have_questions(self):
@@ -643,8 +649,8 @@ class ProjectsTest(DatabaseTest):
         )
         self.assertEqual(self.store.projects(), ["Tempo"])
         self.assertEqual(
-            [(q["label"], q["title"]) for q in self.store.list("Tempo")][-3:],
-            [("Q28", "Which way?"), ("Q29", "Second"), ("Q30", "Third")],
+            [(q["label"], q["title"]) for q in self.store.list("Tempo")][:3],
+            [("Q30", "Third"), ("Q29", "Second"), ("Q28", "Which way?")],
         )
         self.assertEqual(self.store.get("Tempo", 1)["label"], "Q1")
         self.assertEqual(self.add(project="Tempo")["label"], "Q31")

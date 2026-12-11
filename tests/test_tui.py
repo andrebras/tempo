@@ -152,13 +152,13 @@ class BoardTest(DatabaseTest):
         self.add(title="Two")
         board = self.board()
         board.press("j")
-        self.assertEqual(board.number, 2)
+        self.assertEqual(board.number, 1)
         self.assertFalse(board.changed())
         # Claude adds a question that is listed before it.
         self.add(title="Zero", goal="Later")
         self.assertTrue(board.changed())
-        self.assertEqual([q["title"] for q in board.questions], ["One", "Zero", "Two"])
-        self.assertEqual(board.number, 2)
+        self.assertEqual([q["title"] for q in board.questions], ["Zero", "One", "Two"])
+        self.assertEqual(board.number, 1)
 
     def test_a_question_answered_elsewhere_gives_way_to_the_next(self):
         for _ in range(3):
@@ -167,7 +167,7 @@ class BoardTest(DatabaseTest):
         board.press("j")
         self.store.answer("demo", 2, "a")
         self.assertTrue(board.changed())
-        self.assertEqual(board.number, 3)
+        self.assertEqual(board.number, 1)
 
     def test_a_rewording_shows_without_moving(self):
         self.add(title="Old")
@@ -247,14 +247,14 @@ class BoardTest(DatabaseTest):
         self.add()
         board = self.board()
         board.press("a")
-        self.assertEqual(board.target, ("demo", 1))
-        # Answered on the page meanwhile: the screen moves on to Q2 as it reloads.
-        self.store.answer("demo", 1, "b")
+        self.assertEqual(board.target, ("demo", 2))
+        # Answered on the page meanwhile: the screen moves on to Q1 as it reloads.
+        self.store.answer("demo", 2, "b")
         self.assertTrue(board.changed())
-        self.assertEqual(board.number, 2)
+        self.assertEqual(board.number, 1)
         board.press("enter")
         self.assertEqual(board.message[1], "error")
-        self.assertEqual(self.store.get("demo", 2)["status"], "open")
+        self.assertEqual(self.store.get("demo", 1)["status"], "open")
 
     def test_a_reword_while_writing_a_note_refuses_the_answer(self):
         self.add(options=["Keep the old API", "Delete everything"])
@@ -284,8 +284,8 @@ class BoardTest(DatabaseTest):
         board.paste("Go with a.\nbut why?")
         self.assertEqual((board.mode, board.typed), ("note", "Go with a.\nbut why?"))
         board.press("enter")
-        self.assertEqual(self.store.get("demo", 1)["answer"]["body"], "Go with a.\nbut why?")
-        self.assertEqual(self.store.get("demo", 2)["status"], "open")
+        self.assertEqual(self.store.get("demo", 2)["answer"]["body"], "Go with a.\nbut why?")
+        self.assertEqual(self.store.get("demo", 1)["status"], "open")
 
     def test_an_empty_follow_up_is_refused_with_the_stores_words(self):
         self.add()
@@ -294,27 +294,27 @@ class BoardTest(DatabaseTest):
         self.assertEqual(board.message, ("A question needs a follow-up", "error"))
 
     def test_x_dismisses_with_an_optional_note_and_claude_is_told(self):
-        self.add(title="Left or right?")
         self.add(title="Up or down?")
+        self.add(title="Left or right?")
         board = self.board()
         board.press("x")
-        self.assertEqual((board.mode, board.target), ("dismiss", ("demo", 1)))
-        self.assertEqual(self.store.get("demo", 1)["status"], "open")
+        self.assertEqual((board.mode, board.target), ("dismiss", ("demo", 2)))
+        self.assertEqual(self.store.get("demo", 2)["status"], "open")
         self.keys(board, *"Moot now", "enter")
         self.assertEqual(
-            board.message, ("Dismissed Q1. It is archived; Claude will be told.", "ok")
+            board.message, ("Dismissed Q2. It is archived; Claude will be told.", "ok")
         )
-        question = self.store.get("demo", 1)
+        question = self.store.get("demo", 2)
         self.assertEqual(question["status"], "archived")
         self.assertEqual(question["dismissed"]["body"], "Moot now")
         # As after an answer, the next question takes its place.
-        self.assertEqual(board.number, 2)
+        self.assertEqual(board.number, 1)
         told = inbox()
-        self.assertIn("demo Q1 (Left or right?) dismissed: it no longer matters", told)
+        self.assertIn("demo Q2 (Left or right?) dismissed: it no longer matters", told)
         self.assertIn("Note: Moot now", told)
         # Without a note, it is dismissed all the same.
         self.keys(board, "x", "enter")
-        self.assertEqual(self.store.get("demo", 2)["dismissed"]["body"], "")
+        self.assertEqual(self.store.get("demo", 1)["dismissed"]["body"], "")
 
     def test_escape_leaves_a_dismissal_unsent(self):
         self.add()
@@ -346,7 +346,7 @@ class BoardTest(DatabaseTest):
         # With options up to (x), x still dismisses and Shift+x picks (x).
         self.add(options=["Option %d" % n for n in range(24)])
         board = self.board()
-        self.keys(board, "j", "x")
+        self.keys(board, "x")
         self.assertEqual((board.number, board.mode), (2, "dismiss"))
         self.keys(board, "esc", "X")
         self.assertEqual((board.mode, board.letter), ("note", "x"))
@@ -537,8 +537,8 @@ class SidebarTest(BoardTest):
         return canvas.text().split("\n")
 
     def test_the_list_shows_the_project_its_neighbours_and_the_questions_by_goal(self):
-        self.add(title="Left or right?", goal="Release", start_here="unlocks the rest")
         self.add(title="Which colour?")
+        self.add(title="Left or right?", goal="Release", start_here="unlocks the rest")
         self.add(project="shop", title="There")
         lines = self.screen(self.sidebar())
         self.assertEqual(lines[0], "◂ demo · 2 open ▸")
@@ -546,11 +546,11 @@ class SidebarTest(BoardTest):
         self.assertEqual(lines[2], "─" * 40)
         self.assertEqual(lines[3], "Release")
         # A block per question: the state column, number and age, then the title.
-        self.assertEqual(lines[4], "» Q1" + " " * 34 + "1m")
+        self.assertEqual(lines[4], "» Q2" + " " * 34 + "1m")
         self.assertEqual(lines[5], "  Left or right?")
         self.assertEqual(lines[6], "")
         self.assertEqual(lines[7], "Other")
-        self.assertTrue(lines[8].startswith("  Q2 ") and lines[8].endswith("1m"))
+        self.assertTrue(lines[8].startswith("  Q1 ") and lines[8].endswith("1m"))
         self.assertEqual(lines[9], "  Which colour?")
         self.assertTrue(all(cell_width(line) <= 40 for line in lines))
         self.assertTrue(lines[-1].startswith("Enter open  h/l project"))
@@ -561,13 +561,13 @@ class SidebarTest(BoardTest):
         self.add(project="shop", title="There")
         board = self.sidebar()
         lines = self.screen(board)
-        self.assertEqual(board.number, 1)
-        # Anywhere in Q2's block: its title line.
-        y = lines.index("  Which colour?")
+        self.assertEqual(board.number, 2)
+        # Anywhere in Q1's block: its title line.
+        y = lines.index("  Left or right?")
         board.click(y, 5)
-        self.assertEqual((board.number, board.focus), (2, "questions"))
+        self.assertEqual((board.number, board.focus), (1, "questions"))
         board.click(y, 5)
-        self.assertEqual((board.question["title"], board.focus), ("Which colour?", "detail"))
+        self.assertEqual((board.question["title"], board.focus), ("Left or right?", "detail"))
         board.press("h")
         self.screen(board)
         # The arrow beside the project's name switches project; the divider does nothing.
@@ -585,14 +585,14 @@ class SidebarTest(BoardTest):
         canvas = TextCanvas(24, 80)
         draw(board, canvas)
         lines = canvas.text().split("\n")
-        y = next(i for i, line in enumerate(lines) if "Q2 Which colour?" in line)
+        y = next(i for i, line in enumerate(lines) if "Q1 Left or right?" in line)
         board.press("a")
         board.click(y, 5)
-        self.assertEqual((board.mode, board.number), ("note", 1))
+        self.assertEqual((board.mode, board.number), ("note", 2))
         board.press("esc")
         # In the full view too: a click selects, a second one shows the detail.
         board.click(y, 5)
-        self.assertEqual(board.number, 2)
+        self.assertEqual(board.number, 1)
         board.click(y, 5)
         self.assertEqual(board.focus, "detail")
         board.click(1, 3)
@@ -630,16 +630,16 @@ class SidebarTest(BoardTest):
         board.press("x")
         self.assertEqual(board.mode, "normal")
         self.keys(board, "enter", "x", "enter")
-        self.assertEqual(self.store.get("demo", 1)["status"], "archived")
-        self.assertEqual((board.focus, board.number), ("questions", 2))
+        self.assertEqual(self.store.get("demo", 2)["status"], "archived")
+        self.assertEqual((board.focus, board.number), ("questions", 1))
 
     def test_answering_an_open_question_goes_back_to_the_list(self):
         self.add(title="One")
         self.add(title="Two")
         board = self.sidebar()
         self.keys(board, "enter", "a", "enter")
-        self.assertEqual(self.store.get("demo", 1)["status"], "answered")
-        self.assertEqual((board.focus, board.number), ("questions", 2))
+        self.assertEqual(self.store.get("demo", 2)["status"], "answered")
+        self.assertEqual((board.focus, board.number), ("questions", 1))
 
     def test_a_dot_marks_what_claude_changed_until_it_is_opened(self):
         self.add(title="Old")
@@ -654,10 +654,11 @@ class SidebarTest(BoardTest):
         board.changed()
         lines = self.screen(board)
         self.assertEqual(lines[1], "shop 1●")
-        self.assertTrue(lines[6].startswith("● Q2"))
-        self.assertEqual(lines[7], "  New")
-        self.keys(board, "j", "enter", "h")
-        self.assertNotIn("●", self.screen(board)[6])
+        # Newest first: the new question tops the list.
+        self.assertTrue(lines[3].startswith("● Q2"))
+        self.assertEqual(lines[4], "  New")
+        self.keys(board, "k", "enter", "h")
+        self.assertNotIn("●", self.screen(board)[3])
 
     def test_a_long_title_takes_two_lines_and_is_cut_after_them(self):
         self.add(title="A title long enough to need more than two lines in a narrow pane here")
@@ -684,8 +685,9 @@ class SidebarTest(BoardTest):
         self.keys(board, "j", "j", "j", "j", "j")
         lines = self.screen(board, height=12)
         # 12 rows: 3 on top, 1 for the keys, 8 for blocks of 3 lines each.
-        self.assertIn("  Question 6", lines)
-        self.assertTrue(lines[lines.index("  Question 6") - 1].startswith("  Q6"))
+        # Newest first, so five steps down is the oldest.
+        self.assertIn("  Question 1", lines)
+        self.assertTrue(lines[lines.index("  Question 1") - 1].startswith("  Q1"))
 
 
 class LayoutTest(unittest.TestCase):
@@ -820,16 +822,16 @@ class ScreenTest(DatabaseTest):
         os.write(self.master, b"!")
         self.see("but why?!")
         os.write(self.master, b"\r")
-        self.see("Answered Q1")
+        self.see("Answered Q2")
         # A terminal that doesn't mark pastes sends the newline as Enter: what comes right
-        # after the follow-up is sent is dropped, rather than answering Q2 with (b).
+        # after the follow-up is sent is dropped, rather than answering Q1 with (b).
         os.write(self.master, b"rWhy?\nbut yes")
-        self.see("Added your follow-up to Q2")
+        self.see("Added your follow-up to Q1")
         os.write(self.master, b"q")
         self.assertEqual(self.finish(), 0)
         self.assertIn(b"\x1b[?2004l", self.screen)
-        self.assertEqual(self.store.get("demo", 1)["answer"]["body"], "Go with a.\nbut why?!")
-        question = self.store.get("demo", 2)
+        self.assertEqual(self.store.get("demo", 2)["answer"]["body"], "Go with a.\nbut why?!")
+        question = self.store.get("demo", 1)
         self.assertEqual((question["status"], question["entries"][-1]["body"]), ("open", "Why?"))
 
     def test_the_screen_follows_the_database_and_a_resize(self):
