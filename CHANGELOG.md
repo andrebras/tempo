@@ -4,6 +4,18 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A reply could name a question number that wasn't in Tempo, such as "Q327: should I
+  apply the fixes?" written before `tempo add` ran, and the Stop hook let it end, so the
+  question never reached the page or `tempo list`. A number (or, with the page on, a
+  link) next to an ask now counts only when that question is open in Tempo. Otherwise the
+  hook sends Claude back once and names the numbers that aren't in Tempo. If the database
+  can't be read, any number counts, as before. The skill also tells Claude never to name
+  a number before `tempo add` has printed it.
+
 ## [0.17.0] - 2026-12-12
 
 ### Added
