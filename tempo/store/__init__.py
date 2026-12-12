@@ -20,8 +20,9 @@ the pattern for the others.
 
 The code is in parts: common (shared shapes, the error, the clock, the connection),
 schema (where the database is, its tables and migrations), questions, projects (with
-their folders), delivery (handing the user's words to Claude) and settings (the user's
-own settings, such as whether each session starts the page). Store, below, puts the
+their folders), delivery (handing the user's words to Claude), settings (the user's
+own settings, such as whether each session starts the page) and stale (open questions
+with no news for a while, which Claude checks now and then). Store, below, puts the
 parts' methods together. Everything is imported from here, as
 `from tempo.store import Store, connect`.
 """
@@ -61,9 +62,10 @@ from tempo.store.schema import (
     setting,
 )
 from tempo.store.settings import SettingsStore
+from tempo.store.stale import NUDGE_EVERY, STALE_AFTER, StaleStore, stale_among
 
 
-class Store(ProjectStore, DeliveryStore, SettingsStore):
+class Store(ProjectStore, DeliveryStore, SettingsStore, StaleStore):
     """The questions database: open it with `with Store(connect()) as store:`."""
 
 
@@ -73,9 +75,11 @@ __all__ = [
     "CODE_ROOT",
     "DEFAULT_DB",
     "MIGRATIONS",
+    "NUDGE_EVERY",
     "OLD_DEFAULT_DB",
     "QUICK_OPTIONS",
     "SCHEMA",
+    "STALE_AFTER",
     "Entries",
     "Entry",
     "Folders",
@@ -99,4 +103,5 @@ __all__ = [
     "now",
     "setting",
     "shown_path",
+    "stale_among",
 ]

@@ -622,6 +622,9 @@ def _question_dict(row: sqlite3.Row) -> Question:
         "start_here": row["start_here"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+        # When Claude last checked the open question and kept it, if ever. Not news, so
+        # it stays out of the activity.
+        "checked_at": row["checked_at"],
     }
 
 
