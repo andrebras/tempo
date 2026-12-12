@@ -373,13 +373,12 @@ class ListTest(DatabaseTest):
             titles(),
             ["Loose", "Release two", "Release one", "Settings one", "Other project"],
         )
-        # News on an older question moves it and its goal to the top.
-        self.at(
-            "2026-01-06T00:00:00Z", self.store.reword, "demo", 2, "Clearer", title="Settings one"
-        )
+        # News on an older question moves nothing: the order is by when each was asked.
+        self.at("2026-01-06T00:00:00Z", self.store.reword, "demo", 2, "Clearer")
+        self.at("2026-01-07T00:00:00Z", self.store.add_context, "demo", 1, "More.")
         self.assertEqual(
             titles(),
-            ["Settings one", "Loose", "Release two", "Release one", "Other project"],
+            ["Loose", "Release two", "Release one", "Settings one", "Other project"],
         )
 
     def test_questions_asked_in_the_same_second_put_the_higher_number_first(self):

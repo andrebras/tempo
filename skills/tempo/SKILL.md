@@ -48,7 +48,7 @@ Write it so someone with no context can answer it cold:
 - `--recommended`: the letter you recommend, if any. Say why in the context.
 - `--goal`: always. The piece of work the answer moves forward, for example "Q5 settings",
   "Release 0.4" or "WebApp test feed". Name it the same way on every question for that
-  work: the page groups open questions by goal, the group with the newest news first.
+  work: the page groups open questions by goal, the group with the newest question first.
 - `--start-here "unlocks …"`: only when this question's answer really unlocks or sets the
   pattern for other questions in the same goal, for example "unlocks Q5 and Q6: it decides
   the data format". It shows a Start here badge with the reason and puts the question first
