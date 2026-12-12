@@ -1090,6 +1090,15 @@ class StaleTest(DatabaseTest):
         # A project with no row (no question ever asked) has nothing to nudge about.
         self.assertFalse(claim("2026-01-08T00:00:00Z", "empty"))
 
+    def test_a_nudge_already_given_this_week_is_refused_without_taking_the_lock(self):
+        self.add()
+        self.at("2026-01-01T00:00:00Z", self.store.claim_stale_nudge, "demo")
+        statements = []
+        self.store.db.set_trace_callback(statements.append)
+        self.addCleanup(self.store.db.set_trace_callback, None)
+        self.assertFalse(self.at("2026-01-02T00:00:00Z", self.store.claim_stale_nudge, "demo"))
+        self.assertFalse(any("BEGIN" in statement for statement in statements), statements)
+
     def test_an_existing_database_gets_the_columns_without_a_new_version(self):
         path = os.path.join(self.tmp.name, "old.db")
         old = sqlite3.connect(path)

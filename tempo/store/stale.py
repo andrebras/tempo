@@ -43,14 +43,23 @@ class StaleStore(QuestionStore):
 
     def claim_stale_nudge(self, project: str) -> bool:
         """Whether a session may name the project's stale questions now: true at most once
-        every NUDGE_EVERY, and the time is recorded. One statement, so two sessions that
-        start at once can't both get it."""
+        every NUDGE_EVERY, and the time is recorded. The update checks the time again in
+        the same statement, so two sessions that start at once can't both get it."""
         current = common.now()
+        cutoff = _before(current, NUDGE_EVERY)
+        # Every session start in a project with stale questions comes here. A write takes
+        # the lock even when it changes nothing, so a quick read first rules out the
+        # usual case: a nudge already given this week.
+        row = self.db.execute(
+            "SELECT stale_nudged_at FROM projects WHERE name = ?", (project,)
+        ).fetchone()
+        if row is None or (row["stale_nudged_at"] or "") > cutoff:
+            return False
         with self._transaction():
             cursor = self.db.execute(
                 "UPDATE projects SET stale_nudged_at = ? WHERE name = ?"
                 " AND (stale_nudged_at IS NULL OR stale_nudged_at <= ?)",
-                (current, project, _before(current, NUDGE_EVERY)),
+                (current, project, cutoff),
             )
         return cursor.rowcount == 1
 
