@@ -347,6 +347,14 @@ class ThreadTest(DatabaseTest):
 
 
 class ListTest(DatabaseTest):
+    def test_statuses_gives_each_of_a_projects_questions_by_number(self):
+        self.add()
+        self.add()
+        self.add(project="oakshop")
+        self.store.answer("demo", 2, "a")
+        self.assertEqual(self.store.statuses("demo"), {1: "open", 2: "answered"})
+        self.assertEqual(self.store.statuses("nothing"), {})
+
     def test_lists_whether_a_follow_up_is_waiting_on_claude(self):
         for _ in range(3):
             self.add()

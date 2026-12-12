@@ -72,7 +72,7 @@ Hooks are small commands that Claude Code runs at fixed moments of a session. Te
 | --- | --- | --- |
 | SessionStart | A session starts | Tells Claude how to use Tempo and lists the project's open questions. At most once a week, names up to five stale questions for Claude to check (see [Stale questions](#stale-questions)). Starts the page if you turned that on. Until `tempo` is in your shell, asks once to run `/tempo:install`. Also starts the wait (below) |
 | UserPromptSubmit | You send a message | Adds the answers and follow-ups Claude hasn't seen yet |
-| Stop | Claude finishes a reply | Sends Claude back to work, at most once per reply: to read a new answer, to record a question it asked you in chat, or to answer a follow-up waiting more than five minutes. Also starts the wait (below) |
+| Stop | Claude finishes a reply | Sends Claude back to work, at most once per reply: to read a new answer, to record a question it asked you in chat (a question number next to it counts only when that question is open in Tempo, so a number Claude made up doesn't), or to answer a follow-up waiting more than five minutes. Also starts the wait (below) |
 
 **The wait** (`tempo hook wait`) runs in the background while the project has open
 questions, one per project however many sessions are open. As soon as you answer or follow

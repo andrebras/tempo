@@ -341,6 +341,12 @@ class QuestionStore(StoreBase):
         result["dismissed"] = _dismissal_dict(current) if current is not None else None
         return result
 
+    def statuses(self, project: str) -> dict[int, str]:
+        """Each of a project's questions by number, with its status. One small read with no
+        writes, so a hook can afford it."""
+        rows = self.db.execute("SELECT number, status FROM questions WHERE project = ?", (project,))
+        return {row["number"]: row["status"] for row in rows}
+
     def list(self, project: str | None = None, status: str | None = "open") -> Questions:
         # Every list, on the page or from the command, first moves old answers to Archived.
         self.archive_old()

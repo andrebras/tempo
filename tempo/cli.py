@@ -1514,7 +1514,7 @@ def stop_outcome(payload: dict[str, Any], cwd: str) -> tuple[str | None, str, st
         if inbox:
             return inbox, project, "delivered %d" % delivered
         page = page_on()
-        unrecorded = unrecorded_options(payload, page)
+        unrecorded = unrecorded_options(payload, page, project, question_statuses(project))
         if unrecorded:
             return unrecorded, project, "blocked: unrecorded question"
         with Store(connect()) as store:
@@ -1526,6 +1526,16 @@ def stop_outcome(payload: dict[str, Any], cwd: str) -> tuple[str | None, str, st
     except Exception as error:
         return None, project, "error: %s" % error
     return None, project, "let through"
+
+
+def question_statuses(project: str) -> dict[int, str] | None:
+    """The project's questions by number, with their status, or None when the database
+    can't be read, so the Stop hook's check falls back to any number counting."""
+    try:
+        with Store(connect()) as store:
+            return store.statuses(project)
+    except Exception:
+        return None
 
 
 # How long Claude has to answer a follow-up it was given before the Stop hook raises it.
@@ -1598,11 +1608,12 @@ QUOTED = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`|^\s*>.*$|\"[^\"\n]*\"|“[^”\
 # questions: "- Q3 Title http://127.0.0.1:2204/#/…", "1. **Q3** Title http://…" or
 # "| Q3 | Title | http://… |".
 LISTED = re.compile(r"^\s*(?:[-*]|\d+\.|\|)\s.*\bQ\d+\b.*127\.0\.0\.1:\d+/#/.*$", re.MULTILINE)
-TEMPO_LINK = re.compile(r"127\.0\.0\.1:\d+/#/")
+# A link to the page, with the question's project and number when it names one.
+TEMPO_LINK = re.compile(r"127\.0\.0\.1:\d+/#/(?:([^/\s)\]>]+)/(\d+))?")
 # With the page off there are no links: a question is named by its number, as in "Q3",
 # and the closing list is any list item or table row naming one.
 LISTED_NUMBER = re.compile(r"^\s*(?:[-*]|\d+\.|\|)\s.*\bQ\d+\b.*$", re.MULTILINE)
-TEMPO_NUMBER = re.compile(r"\bQ\d+\b")
+TEMPO_NUMBER = re.compile(r"\bQ(\d+)\b")
 # A Bash command that runs `tempo add`, `reword` or `context`: first, or after `&&` or
 # `;`, with settings or a path before it, as in `cd x && TEMPO_PROJECT=y bin/tempo add`.
 TEMPO_RUN = re.compile(
@@ -1612,7 +1623,12 @@ PARAGRAPH = re.compile(r"\n[ \t]*\n")
 LINKED_NUMBER = "its number linked to it, as in [Q5](http://127.0.0.1:%d/#/…)"
 
 
-def unrecorded_options(payload: dict[str, Any], page: bool = True) -> str | None:
+def unrecorded_options(
+    payload: dict[str, Any],
+    page: bool = True,
+    project: str | None = None,
+    statuses: dict[int, str] | None = None,
+) -> str | None:
     """Why the reply that just ended must not stop yet, or None.
 
     A reply that asks the user something (lettered options, a yes-or-no question, a request
@@ -1624,6 +1640,12 @@ def unrecorded_options(payload: dict[str, Any], page: bool = True) -> str | None
     already sent back (stop_hook_active), it lets the reply end. Any problem reading the
     transcript lets it end too, so the check can never trap a session. With the page off,
     naming the question's number (Q5) counts as its link.
+
+    A link or number counts only when statuses (the project's questions by number) has
+    that question open: a number Claude guessed before running `tempo add`, or a closed
+    question's, doesn't link a new ask. Links to another project's questions, and links
+    that name no question, aren't checked. Without statuses (the database couldn't be
+    read), any link or number counts.
     """
     if payload.get("stop_hook_active"):
         return None
@@ -1634,15 +1656,28 @@ def unrecorded_options(payload: dict[str, Any], page: bool = True) -> str | None
     if any(TEMPO_RUN.search(command) for command in commands):
         return None
     paragraphs = PARAGRAPH.split(QUOTED.sub(" ", text))
-    link, listed = (TEMPO_LINK, LISTED) if page else (TEMPO_NUMBER, LISTED_NUMBER)
-    linked = [bool(link.search(listed.sub("", p))) for p in paragraphs]
-    asks = any(ASK.search(p) and not linked[i] for i, p in enumerate(paragraphs))
+    listed = LISTED if page else LISTED_NUMBER
+    named = [_named(listed.sub("", p), page, project) for p in paragraphs]
+    linked = [_links(numbers, statuses) for numbers in named]
+    asking = {i for i, p in enumerate(paragraphs) if ASK.search(p) and not linked[i]}
     found = [_letters(p) for p in paragraphs]
     if {"a", "b"} <= set().union(*found):
         first = next(i for i, letters in enumerate(found) if letters)
-        asks = asks or not any(linked[max(0, first - 1) : first + 1])
-    if asks:
-        return (
+        near = range(max(0, first - 1), first + 1)
+        if not any(linked[i] for i in near):
+            asking.update(near)
+    if asking:
+        unknown: set[int] = set()
+        if statuses is not None:
+            # From the whole paragraph: a closing list item doesn't link, but its number
+            # may still be a guess.
+            unknown = {
+                n
+                for i in asking
+                for n in _named(paragraphs[i], page, project)
+                if n is not None and n not in statuses
+            }
+        return _unknown_note(sorted(unknown)) + (
             "This reply asks the user to decide something (lettered options, a yes-or-no"
             " question, a request for permission or a request to pick), but it is not in"
             " Tempo. Add it with"
@@ -1656,6 +1691,43 @@ def unrecorded_options(payload: dict[str, Any], page: bool = True) -> str | None
             )
         )
     return None
+
+
+def _named(paragraph: str, page: bool, project: str | None) -> list[int | None]:
+    """The question numbers a paragraph links to, or with the page off names (Q5). A link
+    that isn't checked gives None: one to another project's question, or one that names
+    no question, as in the example "#/…"."""
+    from urllib.parse import unquote
+
+    if not page:
+        return [int(number) for number in TEMPO_NUMBER.findall(paragraph)]
+    return [
+        int(number) if number and unquote(name) == project else None
+        for name, number in TEMPO_LINK.findall(paragraph)
+    ]
+
+
+def _links(numbers: list[int | None], statuses: dict[int, str] | None) -> bool:
+    """Whether the numbers a paragraph names link it to a question in Tempo: any number
+    when there is nothing to check them against, else only an open question's."""
+    if statuses is None:
+        return bool(numbers)
+    return any(number is None or statuses.get(number) == "open" for number in numbers)
+
+
+def _unknown_note(numbers: list[int]) -> str:
+    """The first line of the Stop hook's reason when the reply named numbers that aren't
+    questions in Tempo, such as a guess at the next one."""
+    if not numbers:
+        return ""
+    labels = ["Q%d" % number for number in numbers]
+    one = len(labels) == 1
+    names = labels[0] if one else ", ".join(labels[:-1]) + " and " + labels[-1]
+    it = "it" if one else "them"
+    return (
+        "%s %s in Tempo: add %s with `tempo add` before naming %s, and never guess the"
+        " next number. " % (names, "isn't" if one else "aren't", it, it)
+    )
 
 
 def _letters(paragraph: str) -> set[str]:
