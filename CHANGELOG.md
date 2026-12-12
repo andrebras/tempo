@@ -4,6 +4,15 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Open questions are sorted by when they were asked, not by their latest news. Inside a
+  goal the highest number comes first, after the "Start here" one, and goals come in order
+  of their newest question. A reword or new context from Claude no longer moves a question
+  up, so the numbers read from high to low; the dot still marks the news.
+
 ## [0.16.0] - 2026-12-12
 
 ### Changed

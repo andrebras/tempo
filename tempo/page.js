@@ -235,7 +235,8 @@ async function loadList() {
     return shown;
   }
   // Open questions come grouped by goal from the server; a heading starts each group,
-  // once any question has a goal. The ones without a goal come last, under "Other".
+  // once any question has a goal. The ones without a goal go under "Other",
+  // wherever the list puts them.
   const grouped = state.status === "open" && questions.some((q) => q.goal);
   let group;
   for (const question of questions) {

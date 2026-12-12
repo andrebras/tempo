@@ -584,23 +584,19 @@ def _quick(version: int, options: Options, recommended: str | None) -> bool:
 
 
 def _by_goal(questions: Questions) -> Questions:
-    """Open questions grouped by goal within each project, newest news first, so a new
-    question never lands at the bottom: groups in order of their latest activity (asked,
-    reworded, or Claude added context), the questions without a goal sorted like any other
-    group; within a group the "start here" question first, then the newest. A tie on time
-    goes to the higher number. The questions arrive per project."""
-
-    def latest(question: Question) -> tuple[str, int]:
-        return question["activity"] or "", question["number"]
-
+    """Open questions grouped by goal within each project, newest asked first, so a new
+    question never lands at the bottom: groups in order of their newest question, the
+    questions without a goal sorted like any other group; within a group the "start here"
+    question first, then the highest number. A reword or new context moves nothing. The
+    questions arrive per project."""
     projects: dict[str, int] = {}
-    groups: dict[tuple[str, str | None], tuple[str, int]] = {}
+    groups: dict[tuple[str, str | None], int] = {}
     for index, question in enumerate(questions):
         projects.setdefault(question["project"], index)
         group = (question["project"], question["goal"])
-        groups[group] = max(groups.get(group, ("", 0)), latest(question))
+        groups[group] = max(groups.get(group, 0), question["number"])
     # Stable sorts, last key first: newest question, start here, newest group, project.
-    ordered = sorted(questions, key=latest, reverse=True)
+    ordered = sorted(questions, key=lambda q: q["number"], reverse=True)
     ordered.sort(key=lambda q: not q["start_here"])
     ordered.sort(key=lambda q: groups[(q["project"], q["goal"])], reverse=True)
     ordered.sort(key=lambda q: projects[q["project"]])
