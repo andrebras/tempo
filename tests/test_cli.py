@@ -791,6 +791,9 @@ class CliTest(DatabaseTest):
                 self.assertEqual(self.stop(*reply), "")
 
     def test_stop_exempts_a_request_to_pick_that_tempo_already_has(self):
+        # The open question the link names.
+        for _ in range(4):
+            self.add()
         ask = "Tell me A, B or C."
         cases = {
             "ran tempo add": [
@@ -826,6 +829,9 @@ class CliTest(DatabaseTest):
                 self.assertEqual(self.stop(*replies), "")
 
     def test_stop_lets_tempo_questions_and_old_replies_through(self):
+        # The open questions the replies link to.
+        for _ in range(5):
+            self.add()
         options = [{"type": "text", "text": "(a) Left (b) Right"}]
         linked = [{"type": "text", "text": "(a) Left (b) Right http://127.0.0.1:2204/#/demo/1"}]
         added = [bash("tempo add --title T", "toolu_1")]
@@ -1395,6 +1401,57 @@ class CliTest(DatabaseTest):
         self.assertNotIn("link", reason)
         # The closing list names Q1, but that doesn't record the question asked above it.
         self.assertTrue(continued(reply("May I push?\n\n- Q1 Which way? `tempo show 1`")))
+
+    def test_a_number_that_is_not_an_open_question_does_not_link_an_ask(self):
+        self.add()
+        self.add()
+        self.store.answer("demo", 2, "a")
+        self.store.take_undelivered()  # The answer is old news, so the inbox stays quiet.
+        self.store.set_start_page(False)
+
+        def reply(text):
+            return self.stop(("user", "Go"), ("assistant", [{"type": "text", "text": text}]))
+
+        # A number guessed before `tempo add` ran is sent back, naming the number.
+        reason = continued(reply("Q7: should I apply the fixes? Tell me to apply them."))
+        self.assertIn("Q7 isn't in Tempo: add it with `tempo add` before naming it", reason)
+        reason = continued(reply("Q7 and Q8: (a) Left (b) Right"))
+        self.assertIn("Q7 and Q8 aren't in Tempo", reason)
+        reason = continued(reply("Pending steps:\n- Q7: should I apply the fixes?"))
+        self.assertIn("Q7 isn't in Tempo", reason)
+        # An answered question's number doesn't link a new ask either, but it is in Tempo.
+        reason = continued(reply("Q2 is done. Should I push it?"))
+        self.assertNotIn("in Tempo:", reason)
+        # An open question's number still links the ask.
+        self.assertEqual(reply("Q1: should I push it?"), "")
+
+    def test_with_the_page_on_a_link_to_an_unknown_number_does_not_link_an_ask(self):
+        self.add()
+
+        def reply(text):
+            return self.stop(("user", "Go"), ("assistant", [{"type": "text", "text": text}]))
+
+        reason = continued(reply("May I push? See [Q7](http://127.0.0.1:2204/#/demo/7)"))
+        self.assertIn("Q7 isn't in Tempo", reason)
+        reason = continued(reply("[Q7](http://127.0.0.1:2204/#/demo/7): should I push?"))
+        self.assertIn("Q7 isn't in Tempo", reason)
+        self.assertEqual(reply("May I push? See [Q1](http://127.0.0.1:2204/#/demo/1)"), "")
+        # Another project's questions, and links that name no question, aren't checked.
+        self.assertEqual(reply("May I push? See [Q9](http://127.0.0.1:2204/#/oakshop/9)"), "")
+        self.assertEqual(reply("May I push? See http://127.0.0.1:2204/#/"), "")
+
+    def test_when_the_database_cannot_be_read_any_number_links_an_ask(self):
+        self.store.set_start_page(False)
+        self.marker(os.getpid())
+
+        def reply(text):
+            return self.stop(("user", "Go"), ("assistant", [{"type": "text", "text": text}]))
+
+        with mock.patch.object(cli.Store, "statuses", side_effect=sqlite3.OperationalError):
+            self.assertEqual(reply("Q7: should I apply the fixes?"), "")
+            # A plain ask is still sent back, as before.
+            reason = continued(reply("Should I apply the fixes?"))
+            self.assertNotIn("in Tempo:", reason)
 
 
 class GitTest(DatabaseTest):
