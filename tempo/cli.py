@@ -35,6 +35,7 @@ from tempo.store import (
     db_path,
     default_db,
     setting,
+    stale_among,
 )
 
 DEFAULT_PORT = 2204
@@ -1325,6 +1326,10 @@ def session_note(project: str, port: int, limit: int | None = None) -> str:
         on = store.start_page()
         questions = store.list(project, "open")
         hint = store.install_hint() and not tempo_linked()
+        # At most once a week, and only when there is something to name.
+        stale = stale_among(questions)[:STALE_NAMED]
+        if stale and not store.claim_stale_nudge(project):
+            stale = []
     if on:
         where = "at http://127.0.0.1:%d/" % port
     else:
@@ -1353,6 +1358,11 @@ def session_note(project: str, port: int, limit: int | None = None) -> str:
     ]
     if hint:
         lines.insert(1, INSTALL_HINT)
+    if stale:
+        # In the head, so the cap on the list below never cuts it.
+        lines.append(STALE_NUDGE % (project, STALE_AFTER.days))
+        lines += stale_lines(stale)
+        lines.append("- " + STALE_STEPS)
     if questions:
         lines.append("Open questions in %s:" % project)
         listed = []
@@ -1364,6 +1374,24 @@ def session_note(project: str, port: int, limit: int | None = None) -> str:
             )
         lines = _fitting(lines, listed, limit, MORE_QUESTIONS)[0]
     return "\n".join(lines)
+
+
+# At most this many stale questions are named when a session starts; /tempo:tidy and
+# `tempo stale` list them all.
+STALE_NAMED = 5
+STALE_NUDGE = (
+    "Some open questions in %s had no news for %d days or more. Look at them once in this"
+    " session, without holding up the user's request (a subagent can do it):"
+)
+# What Claude does with each stale question, in the session note and in /tempo:tidy.
+STALE_STEPS = (
+    "Check each one against the repo (code, branches, pull requests) and its thread"
+    ' (`tempo show N`). If it is settled or obsolete, `tempo withdraw N --note "why"`. If it'
+    " is still open but out of date, `tempo reword N`. If it is still valid, `tempo checked"
+    " N`. If unsure, leave it. Never dismiss a question (that is the user's call) and never"
+    " touch another project's questions. Name the ones you withdrew in your update's last"
+    " line, as in `Q4 withdrawn.`"
+)
 
 
 # What sessions say while tempo isn't in the user's own shell, until it is or they say no.

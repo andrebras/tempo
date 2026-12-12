@@ -294,6 +294,43 @@ class CliTest(DatabaseTest):
         self.assertGreater(listed, 10)
         self.assertIn(cli.MORE_QUESTIONS % (200 - listed), context)
 
+    def session_start(self, when):
+        with mock.patch.object(cli, "start_server", return_value=True):
+            out = self.at(when, run, "hook", "session-start", stdin="{}")[1]
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+    def test_a_session_names_up_to_five_stale_questions_once_a_week(self):
+        for day in range(7, 0, -1):
+            self.at("2026-01-%02dT00:00:00Z" % day, self.add, title="Quiet %d" % day)
+        self.at("2026-01-20T00:00:00Z", self.add, title="Fresh")
+        self.at("2026-01-01T00:00:00Z", self.add, project="other", title="Elsewhere")
+        context = self.session_start("2026-01-22T00:00:00Z")
+        self.assertIn(cli.STALE_NUDGE % ("demo", 14), context)
+        self.assertIn(cli.STALE_STEPS, context)
+        named = [line for line in context.splitlines() if "(no news for" in line]
+        self.assertEqual(
+            named,
+            ["- Q%d Quiet %d (no news for %d days)" % (8 - d, d, 22 - d) for d in range(1, 6)],
+        )
+        # Not again the same week, but the open questions are still listed.
+        context = self.session_start("2026-01-28T23:59:59Z")
+        self.assertNotIn(cli.STALE_NUDGE % ("demo", 14), context)
+        self.assertIn("- Q8 Fresh", context)
+        self.assertIn(cli.STALE_NUDGE % ("demo", 14), self.session_start("2026-01-29T00:00:00Z"))
+
+    def test_a_week_with_nothing_stale_does_not_use_up_the_nudge(self):
+        self.at("2026-01-01T00:00:00Z", self.add)
+        self.assertNotIn("no news for", self.session_start("2026-01-10T00:00:00Z"))
+        self.assertIn("no news for", self.session_start("2026-01-15T00:00:00Z"))
+
+    def test_the_stale_nudge_survives_a_long_list(self):
+        for number in range(1, 201):
+            self.at("2026-01-01T00:00:00Z", self.add, title="A fairly long title, %d" % number)
+        context = self.session_start("2026-02-01T00:00:00Z")
+        self.assertLessEqual(len(context), cli.HOOK_TEXT_LIMIT)
+        self.assertIn(cli.STALE_STEPS, context)
+        self.assertIn("- Q5 A fairly long title, 5 (no news for 31 days)", context)
+
     def test_dismiss_archives_the_question_and_tells_claude(self):
         self.add(title="Which DB?")
         code, out, _ = run("dismiss", "1", "--note", "We dropped the feature")
