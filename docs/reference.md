@@ -39,7 +39,7 @@ Commands for you:
 | `tempo uninstall` | Remove the `~/.local/bin/tempo` link, and print any Tempo lines left in your tmux config for you to remove |
 | `tempo serve` | Run the page. `--background` runs it in the background; `--port` picks another port |
 
-`add`, `show` and `list` take `--json` for scripts. Most commands take `--project NAME` to act
+`add`, `show`, `list` and `stale` take `--json` for scripts. Most commands take `--project NAME` to act
 on another project than the current folder's. `tempo hook <event>` and `tempo slash <name>`
 are run by the hooks and slash commands; they are not for direct use.
 
