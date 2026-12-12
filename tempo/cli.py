@@ -23,16 +23,19 @@ from typing import Any
 from tempo import log, slash
 from tempo.store import (
     CODE_ROOT,
+    STALE_AFTER,
     Entries,
     Entry,
     Question,
     QuestionError,
+    Questions,
     Store,
     branch_db,
     connect,
     db_path,
     default_db,
     setting,
+    stale_among,
 )
 
 DEFAULT_PORT = 2204
@@ -120,6 +123,13 @@ def _read_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]
     list_.add_argument("--json", action="store_true")
     list_.set_defaults(run=run_list)
 
+    stale = commands.add_parser(
+        "stale", help="List the open questions with no news for 14 days or more"
+    )
+    stale.add_argument("--project")
+    stale.add_argument("--json", action="store_true")
+    stale.set_defaults(run=run_stale)
+
 
 def _change_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Changing a question or a project after it was asked."""
@@ -138,6 +148,13 @@ def _change_commands(commands: argparse._SubParsersAction[argparse.ArgumentParse
     )
     withdraw.add_argument("--project")
     withdraw.set_defaults(run=run_withdraw)
+
+    checked = commands.add_parser(
+        "checked", help="Mark an open question checked and still valid, so it isn't stale"
+    )
+    checked.add_argument("number", type=_number)
+    checked.add_argument("--project")
+    checked.set_defaults(run=run_checked)
 
     reword = commands.add_parser("reword", help="Save a new version of a question")
     reword.add_argument("number", type=_number)
@@ -415,6 +432,17 @@ def run_list(args: argparse.Namespace) -> None:
                 question["title"],
             )
         )
+
+
+def run_stale(args: argparse.Namespace) -> None:
+    project = _project(args.project)
+    questions = _store().stale(project)
+    print(json.dumps(questions, indent=2) if args.json else describe_stale(project, questions))
+
+
+def run_checked(args: argparse.Namespace) -> None:
+    _store().checked(_project(args.project), args.number)
+    print("Marked Q%d checked: it isn't stale again for %d days." % (args.number, STALE_AFTER.days))
 
 
 def run_withdraw(args: argparse.Namespace) -> None:
@@ -1298,6 +1326,10 @@ def session_note(project: str, port: int, limit: int | None = None) -> str:
         on = store.start_page()
         questions = store.list(project, "open")
         hint = store.install_hint() and not tempo_linked()
+        # At most once a week, and only when there is something to name.
+        stale = stale_among(questions)[:STALE_NAMED]
+        if stale and not store.claim_stale_nudge(project):
+            stale = []
     if on:
         where = "at http://127.0.0.1:%d/" % port
     else:
@@ -1326,6 +1358,11 @@ def session_note(project: str, port: int, limit: int | None = None) -> str:
     ]
     if hint:
         lines.insert(1, INSTALL_HINT)
+    if stale:
+        # In the head, so the cap on the list below never cuts it.
+        lines.append(STALE_NUDGE % (project, STALE_AFTER.days))
+        lines += stale_lines(stale)
+        lines.append("- " + STALE_STEPS)
     if questions:
         lines.append("Open questions in %s:" % project)
         listed = []
@@ -1337,6 +1374,24 @@ def session_note(project: str, port: int, limit: int | None = None) -> str:
             )
         lines = _fitting(lines, listed, limit, MORE_QUESTIONS)[0]
     return "\n".join(lines)
+
+
+# At most this many stale questions are named when a session starts; /tempo:tidy and
+# `tempo stale` list them all.
+STALE_NAMED = 5
+STALE_NUDGE = (
+    "Some open questions in %s had no news for %d days or more. Look at them once in this"
+    " session, without holding up the user's request (a subagent can do it):"
+)
+# What Claude does with each stale question, in the session note and in /tempo:tidy.
+STALE_STEPS = (
+    "Check each one against the repo (code, branches, pull requests) and its thread"
+    ' (`tempo show N`). If it is settled or obsolete, `tempo withdraw N --note "why"`. If it'
+    " is still open but out of date, `tempo reword N`. If it is still valid, `tempo checked"
+    " N`. If unsure, leave it. Never dismiss a question (that is the user's call) and never"
+    " touch another project's questions. Name the ones you withdrew in your update's last"
+    " line, as in `Q4 withdrawn.`"
+)
 
 
 # What sessions say while tempo isn't in the user's own shell, until it is or they say no.
@@ -1722,6 +1777,26 @@ def _describe_inbox(store: Store, entries: Entries, limit: int | None = None) ->
     if any(entry["kind"] == "followup" for entry in entries[:kept]):
         lines.append(follow_up)
     return "\n".join(lines), kept
+
+
+def describe_stale(project: str, questions: Questions) -> str:
+    """The stale questions, one line each, under a line that says what stale means."""
+    if not questions:
+        return "No stale questions in %s." % project
+    lines = [
+        "Open questions in %s with no news for %d days or more, the oldest first:"
+        % (project, STALE_AFTER.days)
+    ]
+    lines += stale_lines(questions)
+    return "\n".join(lines)
+
+
+def stale_lines(questions: Questions) -> list[str]:
+    """One line per stale question: its number, title and how long it has been quiet."""
+    return [
+        "- %s %s (no news for %d days)" % (q["label"], q["title"], q["quiet_days"])
+        for q in questions
+    ]
 
 
 def answered_label(question: Question) -> str:

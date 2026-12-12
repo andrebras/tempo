@@ -68,7 +68,8 @@ def branch_db(root: str = CODE_ROOT) -> str | None:
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
   name TEXT PRIMARY KEY,
-  next_number INTEGER NOT NULL DEFAULT 1
+  next_number INTEGER NOT NULL DEFAULT 1,
+  stale_nudged_at TEXT
 );
 CREATE TABLE IF NOT EXISTS questions (
   id INTEGER PRIMARY KEY,
@@ -80,6 +81,7 @@ CREATE TABLE IF NOT EXISTS questions (
   start_here TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  checked_at TEXT,
   UNIQUE (project, number)
 );
 CREATE TABLE IF NOT EXISTS versions (
@@ -263,8 +265,16 @@ def _add_repo_identity(db: sqlite3.Connection) -> None:
     _add_column(db, "folders", "remote", "TEXT")
 
 
+def _add_stale_check(db: sqlite3.Connection) -> None:
+    """When Claude last checked an open question and kept it (`tempo checked`), and when
+    a session last named a project's stale questions, so neither comes back too soon."""
+    _add_column(db, "questions", "checked_at", "TEXT")
+    _add_column(db, "projects", "stale_nudged_at", "TEXT")
+
+
 ADDITIONS: list[Callable[[sqlite3.Connection], None]] = [
     _add_repo_identity,
+    _add_stale_check,
 ]
 
 

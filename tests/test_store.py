@@ -1018,6 +1018,112 @@ class AdditionTest(DatabaseTest):
         self.assertNotIn("note", self.columns(self.store.db))
 
 
+class StaleTest(DatabaseTest):
+    def numbers(self, when):
+        return [q["number"] for q in self.at(when, self.store.stale, "demo")]
+
+    def test_open_questions_quiet_for_two_weeks_are_stale_the_longest_quiet_first(self):
+        self.at("2026-01-03T00:00:00Z", self.add)
+        self.at("2026-01-01T00:00:00Z", self.add)
+        self.at("2026-01-10T00:00:00Z", self.add)
+        self.at("2026-01-01T00:00:00Z", self.add, project="other")
+        self.assertEqual(self.numbers("2026-01-14T23:59:59Z"), [])
+        # Exactly 14 days counts.
+        self.assertEqual(self.numbers("2026-01-15T00:00:00Z"), [2])
+        self.assertEqual(self.numbers("2026-01-20T00:00:00Z"), [2, 1])
+        stale = self.at("2026-01-20T00:00:00Z", self.store.stale, "demo")
+        self.assertEqual(stale[0]["activity"], "2026-01-01T00:00:00Z")
+        self.assertEqual(stale[0]["quiet_days"], 19)
+
+    def test_news_from_claude_makes_it_fresh_but_the_users_follow_up_does_not(self):
+        for _ in range(3):
+            self.at("2026-01-01T00:00:00Z", self.add)
+        self.at("2026-01-10T00:00:00Z", self.store.reword, "demo", 1, "Clearer", title="Which?")
+        self.at("2026-01-10T00:00:00Z", self.store.add_context, "demo", 2, "More detail")
+        self.at("2026-01-10T00:00:00Z", self.store.follow_up, "demo", 3, "Why?")
+        self.assertEqual(self.numbers("2026-01-20T00:00:00Z"), [3])
+
+    def test_closed_questions_are_never_stale(self):
+        for _ in range(3):
+            self.at("2026-01-01T00:00:00Z", self.add)
+        self.at("2026-01-02T00:00:00Z", self.store.answer, "demo", 1, "a", "")
+        self.at("2026-01-02T00:00:00Z", self.store.withdraw, "demo", 2, "Settled")
+        self.assertEqual(self.numbers("2026-02-01T00:00:00Z"), [3])
+
+    def test_a_checked_question_is_not_stale_again_for_two_weeks_and_shows_no_news(self):
+        self.at("2026-01-01T00:00:00Z", self.add)
+        self.at("2026-01-20T00:00:00Z", self.store.checked, "demo", 1)
+        question = self.store.list("demo")[0]
+        self.assertEqual(question["checked_at"], "2026-01-20T00:00:00Z")
+        self.assertEqual(question["activity"], "2026-01-01T00:00:00Z")
+        self.assertEqual(question["updated_at"], "2026-01-01T00:00:00Z")
+        self.assertEqual(self.numbers("2026-02-02T23:59:59Z"), [])
+        self.assertEqual(self.numbers("2026-02-03T00:00:00Z"), [1])
+
+    def test_a_checked_question_keeps_its_place_and_its_days_by_activity(self):
+        self.at("2026-01-01T00:00:00Z", self.add)
+        self.at("2026-01-10T00:00:00Z", self.add)
+        self.at("2026-01-15T00:00:00Z", self.store.checked, "demo", 1)
+        stale = self.at("2026-02-01T00:00:00Z", self.store.stale, "demo")
+        self.assertEqual([(q["number"], q["quiet_days"]) for q in stale], [(1, 31), (2, 22)])
+
+    def test_a_reopened_question_is_not_stale_again_for_two_weeks_and_shows_no_news(self):
+        self.at("2026-01-01T00:00:00Z", self.add)
+        self.at("2026-01-20T00:00:00Z", self.store.withdraw, "demo", 1, "Settled")
+        self.at("2026-01-21T00:00:00Z", self.store.reopen, "demo", 1)
+        question = self.store.list("demo")[0]
+        self.assertEqual(question["checked_at"], "2026-01-21T00:00:00Z")
+        self.assertEqual(question["activity"], "2026-01-01T00:00:00Z")
+        self.assertEqual(self.numbers("2026-02-03T23:59:59Z"), [])
+        self.assertEqual(self.numbers("2026-02-04T00:00:00Z"), [1])
+
+    def test_only_open_questions_can_be_marked_checked(self):
+        self.add()
+        self.store.answer("demo", 1, "a", "")
+        with self.assertRaisesRegex(QuestionError, "Only open questions"):
+            self.store.checked("demo", 1)
+        with self.assertRaises(QuestionError):
+            self.store.checked("demo", 9)
+
+    def test_a_project_is_nudged_at_most_once_a_week(self):
+        self.add()
+        self.add(project="other")
+
+        def claim(when, project="demo"):
+            return self.at(when, self.store.claim_stale_nudge, project)
+
+        self.assertTrue(claim("2026-01-01T00:00:00Z"))
+        self.assertFalse(claim("2026-01-07T23:59:59Z"))
+        self.assertTrue(claim("2026-01-03T00:00:00Z", "other"))
+        self.assertTrue(claim("2026-01-08T00:00:00Z"))
+        self.assertFalse(claim("2026-01-08T00:00:01Z"))
+        # A project with no row (no question ever asked) has nothing to nudge about.
+        self.assertFalse(claim("2026-01-08T00:00:00Z", "empty"))
+
+    def test_a_nudge_already_given_this_week_is_refused_without_taking_the_lock(self):
+        self.add()
+        self.at("2026-01-01T00:00:00Z", self.store.claim_stale_nudge, "demo")
+        statements = []
+        self.store.db.set_trace_callback(statements.append)
+        self.addCleanup(self.store.db.set_trace_callback, None)
+        self.assertFalse(self.at("2026-01-02T00:00:00Z", self.store.claim_stale_nudge, "demo"))
+        self.assertFalse(any("BEGIN" in statement for statement in statements), statements)
+
+    def test_an_existing_database_gets_the_columns_without_a_new_version(self):
+        path = os.path.join(self.tmp.name, "old.db")
+        old = sqlite3.connect(path)
+        old.executescript(
+            SCHEMA.replace("  checked_at TEXT,\n", "").replace(",\n  stale_nudged_at TEXT", "")
+        )
+        old.execute("PRAGMA user_version = %d" % len(MIGRATIONS))
+        old.close()
+        with Store(connect(path)) as store:
+            for table, column in (("questions", "checked_at"), ("projects", "stale_nudged_at")):
+                columns = [row["name"] for row in store.db.execute("PRAGMA table_info(%s)" % table)]
+                self.assertIn(column, columns)
+            self.assertEqual(_user_version(store.db), len(MIGRATIONS))
+
+
 class SettingsTest(DatabaseTest):
     def test_sessions_do_not_start_the_page_by_default(self):
         self.assertFalse(self.store.start_page())

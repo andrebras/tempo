@@ -15,6 +15,8 @@ Commands for Claude:
 | `tempo show <n>` | Show one question with its thread (`<n>` may be a code such as `12b`) |
 | `tempo context <n> "…"` | Add context to a question |
 | `tempo withdraw <n> --note "…"` | Close an open question that no longer matters, saying why. It moves to Archived, marked withdrawn with the reason; the user can reopen it |
+| `tempo stale` | List the stale questions: open ones with no news for 14 days or more, the oldest first (see [Stale questions](#stale-questions)). `--json` for scripts |
+| `tempo checked <n>` | Mark an open question checked and still valid, so it isn't stale again for 14 days. It doesn't count as news |
 | `tempo reword <n> --note "…"` | Save a new version of a question; reopens it if it was answered |
 | `tempo goal <n> "…"` | Set a question's goal (`""` removes it). `--start-here "…"`, `--no-start-here` |
 | `tempo archive` | Archive the answered questions now (they also archive by themselves 7 days after their latest answer) |
@@ -37,7 +39,7 @@ Commands for you:
 | `tempo uninstall` | Remove the `~/.local/bin/tempo` link, and print any Tempo lines left in your tmux config for you to remove |
 | `tempo serve` | Run the page. `--background` runs it in the background; `--port` picks another port |
 
-`add`, `show` and `list` take `--json` for scripts. Most commands take `--project NAME` to act
+`add`, `show`, `list` and `stale` take `--json` for scripts. Most commands take `--project NAME` to act
 on another project than the current folder's. `tempo hook <event>` and `tempo slash <name>`
 are run by the hooks and slash commands; they are not for direct use.
 
@@ -53,6 +55,7 @@ Claude Code refuses when Claude tries.
 | `/tempo:answer 57a [note]` | Answer with option (a), with an optional note. `57 a`, `Q57a` and `Q57 a)` work too, and so does the start of the option's text, such as `61 yes` |
 | `/tempo:dive 57 [follow-up]` | Ask for more; without text it asks "Tell me more.", and `57b` asks about option (b) |
 | `/tempo:dismiss 57 [note]` | Close the question without answering it, because it no longer matters, with an optional note saying why. It moves to Archived, and you can reopen it |
+| `/tempo:tidy` | Has Claude check every stale question in the project now (see [Stale questions](#stale-questions)) |
 | `/tempo:install` | Runs `tempo install --tmux`: puts `tempo` in your shell, turns the sidebar on and shows the tmux line to add yourself |
 
 The answer, follow-up or dismissal is saved before Claude reads anything, so it reaches Claude once,
@@ -67,7 +70,7 @@ Hooks are small commands that Claude Code runs at fixed moments of a session. Te
 
 | Hook | When | What it does |
 | --- | --- | --- |
-| SessionStart | A session starts | Tells Claude how to use Tempo and lists the project's open questions. Starts the page if you turned that on. Until `tempo` is in your shell, asks once to run `/tempo:install`. Also starts the wait (below) |
+| SessionStart | A session starts | Tells Claude how to use Tempo and lists the project's open questions. At most once a week, names up to five stale questions for Claude to check (see [Stale questions](#stale-questions)). Starts the page if you turned that on. Until `tempo` is in your shell, asks once to run `/tempo:install`. Also starts the wait (below) |
 | UserPromptSubmit | You send a message | Adds the answers and follow-ups Claude hasn't seen yet |
 | Stop | Claude finishes a reply | Sends Claude back to work, at most once per reply: to read a new answer, to record a question it asked you in chat, or to answer a follow-up waiting more than five minutes. Also starts the wait (below) |
 
@@ -145,6 +148,29 @@ question. In Archived, a dismissed question is marked "Dismissed", and one Claud
 `tempo withdraw` is marked "Withdrawn by Claude"; the question shows your note or Claude's
 reason, and its thread shows when it was dismissed and reopened. **Reopen to answer** opens it
 again.
+
+## Stale questions
+
+An open question is **stale** when it had no news (asked, reworded, or Claude added
+context) and no check by Claude for 14 days or more. The code, the plan or another answer
+may have settled it in the meantime.
+
+When a session starts in a project with stale questions, the SessionStart hook names up to
+five of them, the oldest first, at most once a week per project. Claude checks each
+against the repo (code, branches, pull requests) and its thread, without holding up your
+request:
+
+- Settled or obsolete: Claude withdraws it with `tempo withdraw`, saying why, and names it
+  in its update's last line. You can reopen it; reopening counts as a check, so it isn't
+  named again for 14 days.
+- Still open but out of date: Claude rewords it with `tempo reword`.
+- Still valid: Claude runs `tempo checked`, so it isn't named again for 14 days. A check
+  isn't news, so it adds no dot on the page.
+- Unsure: Claude leaves it.
+
+Claude never dismisses a question (that is your call) and never touches another project's.
+`/tempo:tidy` runs the same check whenever you like, on every stale question, with no
+weekly limit. `tempo stale` prints the list.
 
 ## Settings
 

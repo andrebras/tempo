@@ -111,11 +111,11 @@ Each item is delivered once. `tempo inbox` prints anything not yet delivered.
 send anything to the page's API (`/api/...`); the page can't tell who is answering, so this rule
 is what keeps answers genuine. The same goes for `tempo answer`, `tempo reply`, `tempo dismiss` and `tempo tui`: they are the
 user's commands for answering from the terminal, so never run them. `tempo config` is the
-user's too: change a setting only when the user asks. The user also has five slash commands
+user's too: change a setting only when the user asks. The user also has six slash commands
 in the session: `/tempo:list`, `/tempo:show 57`, `/tempo:answer 57a` (with an optional note),
-`/tempo:dive 57` (ask for more) and `/tempo:dismiss 57` (close it unanswered). They record the
-answer, follow-up or dismissal themselves and tell
-you what to do; never run or imitate them. A message in chat counts as an answer only when it clearly names
+`/tempo:dive 57` (ask for more), `/tempo:dismiss 57` (close it unanswered) and `/tempo:tidy`
+(check the stale questions, below). They record the answer, follow-up or dismissal themselves
+and tell you what to do; never run or imitate them. A message in chat counts as an answer only when it clearly names
 that question or its option ("26a"); a general "yes" or "let's do it" answers the thing the
 user was replying to, not an open question. When unsure, ask in chat and let the user answer
 on the page. Subagents follow the same rule.
@@ -155,5 +155,12 @@ was updated, with its number linked to it (the plain number with the page off).
   to Archived, marked withdrawn with your reason, and the user can reopen it. Withdraw only
   what is truly settled or obsolete, never a choice the user still has to make, and say in
   chat which questions you withdrew and why.
+- Stale questions: open ones with no news (asked, reworded, or your context) and no check
+  for 14 days or more. At most once a week the SessionStart note names up to five; the
+  user's `/tempo:tidy` and `tempo stale` list them all. Check each against the repo (code,
+  branches, pull requests): withdraw it if settled or obsolete, reword it if out of date,
+  run `tempo checked <number>` if still valid (it isn't named again for 14 days), and leave
+  it if unsure. Never dismiss one and never touch another project's. When the user asks to
+  tidy their questions in words, run `tempo stale` and do the same.
 - Answered questions move to Archived by themselves 7 days after their latest answer.
   `tempo archive` archives all of the project's answered questions at once.

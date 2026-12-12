@@ -294,6 +294,43 @@ class CliTest(DatabaseTest):
         self.assertGreater(listed, 10)
         self.assertIn(cli.MORE_QUESTIONS % (200 - listed), context)
 
+    def session_start(self, when):
+        with mock.patch.object(cli, "start_server", return_value=True):
+            out = self.at(when, run, "hook", "session-start", stdin="{}")[1]
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+    def test_a_session_names_up_to_five_stale_questions_once_a_week(self):
+        for day in range(7, 0, -1):
+            self.at("2026-01-%02dT00:00:00Z" % day, self.add, title="Quiet %d" % day)
+        self.at("2026-01-20T00:00:00Z", self.add, title="Fresh")
+        self.at("2026-01-01T00:00:00Z", self.add, project="other", title="Elsewhere")
+        context = self.session_start("2026-01-22T00:00:00Z")
+        self.assertIn(cli.STALE_NUDGE % ("demo", 14), context)
+        self.assertIn(cli.STALE_STEPS, context)
+        named = [line for line in context.splitlines() if "(no news for" in line]
+        self.assertEqual(
+            named,
+            ["- Q%d Quiet %d (no news for %d days)" % (8 - d, d, 22 - d) for d in range(1, 6)],
+        )
+        # Not again the same week, but the open questions are still listed.
+        context = self.session_start("2026-01-28T23:59:59Z")
+        self.assertNotIn(cli.STALE_NUDGE % ("demo", 14), context)
+        self.assertIn("- Q8 Fresh", context)
+        self.assertIn(cli.STALE_NUDGE % ("demo", 14), self.session_start("2026-01-29T00:00:00Z"))
+
+    def test_a_week_with_nothing_stale_does_not_use_up_the_nudge(self):
+        self.at("2026-01-01T00:00:00Z", self.add)
+        self.assertNotIn("no news for", self.session_start("2026-01-10T00:00:00Z"))
+        self.assertIn("no news for", self.session_start("2026-01-15T00:00:00Z"))
+
+    def test_the_stale_nudge_survives_a_long_list(self):
+        for number in range(1, 201):
+            self.at("2026-01-01T00:00:00Z", self.add, title="A fairly long title, %d" % number)
+        context = self.session_start("2026-02-01T00:00:00Z")
+        self.assertLessEqual(len(context), cli.HOOK_TEXT_LIMIT)
+        self.assertIn(cli.STALE_STEPS, context)
+        self.assertIn("- Q5 A fairly long title, 5 (no news for 31 days)", context)
+
     def test_dismiss_archives_the_question_and_tells_claude(self):
         self.add(title="Which DB?")
         code, out, _ = run("dismiss", "1", "--note", "We dropped the feature")
@@ -305,6 +342,32 @@ class CliTest(DatabaseTest):
         self.assertIn("demo Q1 (Which DB?) dismissed: it no longer matters", inbox)
         self.assertIn("Note: We dropped the feature", inbox)
         self.assertEqual(run("dismiss", "1")[0], 2)
+
+    def test_stale_lists_the_quiet_open_questions_and_checked_keeps_one(self):
+        self.at("2026-01-01T00:00:00Z", self.add, title="Which DB?")
+        self.at("2026-01-05T00:00:00Z", self.add, title="Which port?")
+        self.at("2026-01-20T00:00:00Z", self.add, title="Fresh")
+        code, out, _ = self.at("2026-01-21T00:00:00Z", run, "stale")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "Open questions in demo with no news for 14 days or more, the oldest first:",
+                "- Q1 Which DB? (no news for 20 days)",
+                "- Q2 Which port? (no news for 16 days)",
+            ],
+        )
+        code, out, _ = self.at("2026-01-21T00:00:00Z", run, "checked", "Q1")
+        self.assertEqual(code, 0)
+        self.assertIn("Marked Q1 checked: it isn't stale again for 14 days.", out)
+        listed = json.loads(self.at("2026-01-21T00:00:00Z", run, "stale", "--json")[1])
+        self.assertEqual([q["number"] for q in listed], [2])
+        self.assertEqual(listed[0]["quiet_days"], 16)
+        self.store.answer("demo", 2, "a", "")
+        self.assertEqual(
+            self.at("2026-01-21T00:00:00Z", run, "stale")[1].strip(), "No stale questions in demo."
+        )
+        self.assertEqual(run("checked", "2")[0], 2)
 
     def test_withdraw_needs_a_reason_and_shows_it(self):
         self.add()

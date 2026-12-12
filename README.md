@@ -201,11 +201,15 @@ answer reaches Claude once, right away.
 /tempo:dive 57                       # ask for more ("Tell me more.")
 /tempo:dive 57 why not b?            # ask something specific
 /tempo:dismiss 57 not needed now     # close Q57 without answering; the note is optional
+/tempo:tidy                          # have Claude check the questions with no news for 2 weeks
 ```
 
 After `/tempo:answer` Claude acts on the answer. After `/tempo:dive` Claude answers in the
 question itself, so the sidebar, `tempo tui` and the page show the new explanation. After
-`/tempo:dismiss` Claude stops waiting on the question and doesn't ask it again.
+`/tempo:dismiss` Claude stops waiting on the question and doesn't ask it again. After
+`/tempo:tidy` Claude checks each stale question against the code and withdraws, rewords or
+keeps it; sessions also do this by themselves once a week (see the
+[reference](docs/reference.md#stale-questions)).
 
 ### The page (optional)
 
