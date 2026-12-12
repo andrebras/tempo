@@ -4,6 +4,23 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Stale questions: open questions with no news (asked, reworded, or Claude added context)
+  for 14 days or more. When a session starts, at most once a week per project, the
+  SessionStart hook names up to five of them, the longest quiet first, and Claude checks
+  each against the repo. It withdraws the settled or obsolete ones (saying so in its
+  update's last line), rewords the out-of-date ones, and leaves the ones it is unsure of.
+  It never dismisses a question and never touches another project's.
+- `tempo checked N` marks an open question checked and still valid, so it isn't named
+  again for 14 days. A check isn't news, so it adds no dot on the page.
+- `tempo stale` lists the project's stale questions, and `/tempo:tidy` has Claude check
+  all of them whenever you like, with no weekly limit and no cap of five.
+- The database gets two columns, `questions.checked_at` and `projects.stale_nudged_at`.
+  They are compatible additions, so a session still running an older Tempo keeps working.
+
 ## [0.16.1] - 2026-12-12
 
 ### Changed

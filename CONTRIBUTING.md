@@ -108,10 +108,11 @@ tempo/
   page.js         the page's script
   slash.py        what the slash commands run
   log.py          the page log, server.log
-  store/          the SQLite database: questions, projects, settings and delivery
+  store/          the SQLite database: questions, projects, settings, delivery and stale
+                  questions
   tui/            tempo tui, the full-screen terminal view
-skills/           six skills: tempo, which teaches Claude the workflow, and one for each
-                  slash command (list, show, answer, dive, install)
+skills/           eight skills: tempo, which teaches Claude the workflow, and one for each
+                  slash command (list, show, answer, dive, dismiss, tidy, install)
 tests/            Python tests (test_page.py drives the page in Chrome), and page.test.js
                   for the page's script
 ```
