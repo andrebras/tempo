@@ -15,7 +15,8 @@ All notable changes to Tempo are listed here. The format follows
   update's last line), rewords the out-of-date ones, and leaves the ones it is unsure of.
   It never dismisses a question and never touches another project's.
 - `tempo checked N` marks an open question checked and still valid, so it isn't named
-  again for 14 days. A check isn't news, so it adds no dot on the page.
+  again for 14 days. A check isn't news, so it adds no dot on the page. Reopening a
+  question counts as a check too, so Claude doesn't withdraw it again straight away.
 - `tempo stale` lists the project's stale questions, and `/tempo:tidy` has Claude check
   all of them whenever you like, with no weekly limit and no cap of five.
 - The database gets two columns, `questions.checked_at` and `projects.stale_nudged_at`.

@@ -287,7 +287,8 @@ class QuestionStore(StoreBase):
         """Open an answered or dismissed question again so the user can give a new answer.
 
         The earlier answers and the dismissal stay in the thread; the next answer is
-        delivered as a change.
+        delivered as a change. Reopening counts as a check: the user wants it, so it isn't
+        stale again for two weeks, and it shows no news, since the news is the user's.
         """
         with self._transaction():
             question = self._find(project, number)
@@ -300,8 +301,8 @@ class QuestionStore(StoreBase):
                     (common.now(), dismissal["id"]),
                 )
             self.db.execute(
-                "UPDATE questions SET status = 'open', updated_at = ? WHERE id = ?",
-                (common.now(), question["id"]),
+                "UPDATE questions SET status = 'open', updated_at = ?, checked_at = ? WHERE id = ?",
+                (common.now(), common.now(), question["id"]),
             )
         return self.get(project, number)
 

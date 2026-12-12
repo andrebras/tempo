@@ -1067,6 +1067,16 @@ class StaleTest(DatabaseTest):
         stale = self.at("2026-02-01T00:00:00Z", self.store.stale, "demo")
         self.assertEqual([(q["number"], q["quiet_days"]) for q in stale], [(1, 31), (2, 22)])
 
+    def test_a_reopened_question_is_not_stale_again_for_two_weeks_and_shows_no_news(self):
+        self.at("2026-01-01T00:00:00Z", self.add)
+        self.at("2026-01-20T00:00:00Z", self.store.withdraw, "demo", 1, "Settled")
+        self.at("2026-01-21T00:00:00Z", self.store.reopen, "demo", 1)
+        question = self.store.list("demo")[0]
+        self.assertEqual(question["checked_at"], "2026-01-21T00:00:00Z")
+        self.assertEqual(question["activity"], "2026-01-01T00:00:00Z")
+        self.assertEqual(self.numbers("2026-02-03T23:59:59Z"), [])
+        self.assertEqual(self.numbers("2026-02-04T00:00:00Z"), [1])
+
     def test_only_open_questions_can_be_marked_checked(self):
         self.add()
         self.store.answer("demo", 1, "a", "")

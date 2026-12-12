@@ -161,7 +161,8 @@ against the repo (code, branches, pull requests) and its thread, without holding
 request:
 
 - Settled or obsolete: Claude withdraws it with `tempo withdraw`, saying why, and names it
-  in its update's last line. You can reopen it.
+  in its update's last line. You can reopen it; reopening counts as a check, so it isn't
+  named again for 14 days.
 - Still open but out of date: Claude rewords it with `tempo reword`.
 - Still valid: Claude runs `tempo checked`, so it isn't named again for 14 days. A check
   isn't news, so it adds no dot on the page.
