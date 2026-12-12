@@ -26,8 +26,8 @@ class StaleStore(QuestionStore):
     """The Store's methods for stale questions."""
 
     def stale(self, project: str) -> Questions:
-        """The project's stale open questions, the longest quiet first. Each also has
-        quiet_since, the later of its activity and its last check, and quiet_days."""
+        """The project's stale open questions, the oldest activity first, each with
+        quiet_days: whole days since its activity."""
         return stale_among(self.list(project, "open"))
 
     def checked(self, project: str, number: int) -> None:
@@ -56,19 +56,18 @@ class StaleStore(QuestionStore):
 
 
 def stale_among(questions: Questions) -> Questions:
-    """The stale ones among some open questions, the longest quiet first, each with
-    quiet_since and quiet_days added."""
+    """The stale ones among some open questions: no activity and no check for
+    STALE_AFTER. The oldest activity comes first, and each gets quiet_days, the whole days
+    since its activity (a check is not news, so it doesn't count)."""
     current = common.now()
     cutoff = _before(current, STALE_AFTER)
     found = []
     for question in questions:
-        quiet_since = max(question["activity"], question["checked_at"] or "")
-        if quiet_since <= cutoff:
+        if max(question["activity"], question["checked_at"] or "") <= cutoff:
             item = dict(question)
-            item["quiet_since"] = quiet_since
-            item["quiet_days"] = (_parse(current) - _parse(quiet_since)).days
+            item["quiet_days"] = (_parse(current) - _parse(question["activity"])).days
             found.append(item)
-    found.sort(key=lambda question: (question["quiet_since"], question["number"]))
+    found.sort(key=lambda question: (question["activity"], question["number"]))
     return found
 
 

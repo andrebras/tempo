@@ -1032,7 +1032,7 @@ class StaleTest(DatabaseTest):
         self.assertEqual(self.numbers("2026-01-15T00:00:00Z"), [2])
         self.assertEqual(self.numbers("2026-01-20T00:00:00Z"), [2, 1])
         stale = self.at("2026-01-20T00:00:00Z", self.store.stale, "demo")
-        self.assertEqual(stale[0]["quiet_since"], "2026-01-01T00:00:00Z")
+        self.assertEqual(stale[0]["activity"], "2026-01-01T00:00:00Z")
         self.assertEqual(stale[0]["quiet_days"], 19)
 
     def test_news_from_claude_makes_it_fresh_but_the_users_follow_up_does_not(self):
@@ -1059,6 +1059,13 @@ class StaleTest(DatabaseTest):
         self.assertEqual(question["updated_at"], "2026-01-01T00:00:00Z")
         self.assertEqual(self.numbers("2026-02-02T23:59:59Z"), [])
         self.assertEqual(self.numbers("2026-02-03T00:00:00Z"), [1])
+
+    def test_a_checked_question_keeps_its_place_and_its_days_by_activity(self):
+        self.at("2026-01-01T00:00:00Z", self.add)
+        self.at("2026-01-10T00:00:00Z", self.add)
+        self.at("2026-01-15T00:00:00Z", self.store.checked, "demo", 1)
+        stale = self.at("2026-02-01T00:00:00Z", self.store.stale, "demo")
+        self.assertEqual([(q["number"], q["quiet_days"]) for q in stale], [(1, 31), (2, 22)])
 
     def test_only_open_questions_can_be_marked_checked(self):
         self.add()

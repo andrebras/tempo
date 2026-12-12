@@ -1784,7 +1784,7 @@ def describe_stale(project: str, questions: Questions) -> str:
     if not questions:
         return "No stale questions in %s." % project
     lines = [
-        "Open questions in %s with no news for %d days or more, the longest quiet first:"
+        "Open questions in %s with no news for %d days or more, the oldest first:"
         % (project, STALE_AFTER.days)
     ]
     lines += stale_lines(questions)

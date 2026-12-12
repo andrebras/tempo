@@ -15,7 +15,7 @@ Commands for Claude:
 | `tempo show <n>` | Show one question with its thread (`<n>` may be a code such as `12b`) |
 | `tempo context <n> "…"` | Add context to a question |
 | `tempo withdraw <n> --note "…"` | Close an open question that no longer matters, saying why. It moves to Archived, marked withdrawn with the reason; the user can reopen it |
-| `tempo stale` | List the stale questions: open ones with no news for 14 days or more, the longest quiet first (see [Stale questions](#stale-questions)). `--json` for scripts |
+| `tempo stale` | List the stale questions: open ones with no news for 14 days or more, the oldest first (see [Stale questions](#stale-questions)). `--json` for scripts |
 | `tempo checked <n>` | Mark an open question checked and still valid, so it isn't stale again for 14 days. It doesn't count as news |
 | `tempo reword <n> --note "…"` | Save a new version of a question; reopens it if it was answered |
 | `tempo goal <n> "…"` | Set a question's goal (`""` removes it). `--start-here "…"`, `--no-start-here` |
@@ -156,7 +156,7 @@ context) and no check by Claude for 14 days or more. The code, the plan or anoth
 may have settled it in the meantime.
 
 When a session starts in a project with stale questions, the SessionStart hook names up to
-five of them, the longest quiet first, at most once a week per project. Claude checks each
+five of them, the oldest first, at most once a week per project. Claude checks each
 against the repo (code, branches, pull requests) and its thread, without holding up your
 request:
 

@@ -352,7 +352,7 @@ class CliTest(DatabaseTest):
         self.assertEqual(
             out.splitlines(),
             [
-                "Open questions in demo with no news for 14 days or more, the longest quiet first:",
+                "Open questions in demo with no news for 14 days or more, the oldest first:",
                 "- Q1 Which DB? (no news for 20 days)",
                 "- Q2 Which port? (no news for 16 days)",
             ],

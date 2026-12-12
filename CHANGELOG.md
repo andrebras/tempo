@@ -10,7 +10,7 @@ All notable changes to Tempo are listed here. The format follows
 
 - Stale questions: open questions with no news (asked, reworded, or Claude added context)
   for 14 days or more. When a session starts, at most once a week per project, the
-  SessionStart hook names up to five of them, the longest quiet first, and Claude checks
+  SessionStart hook names up to five of them, the oldest first, and Claude checks
   each against the repo. It withdraws the settled or obsolete ones (saying so in its
   update's last line), rewords the out-of-date ones, and leaves the ones it is unsure of.
   It never dismisses a question and never touches another project's.
