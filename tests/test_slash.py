@@ -4,13 +4,13 @@ import subprocess
 import tempfile
 import unittest
 
-from tempo import slash
+from tempo import cli, slash
 from tests import TEST_PORT
 from tests.helpers import DatabaseTest
 from tests.test_cli import run
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKILLS = ("list", "show", "answer", "dive", "dismiss")
+SKILLS = ("list", "show", "answer", "dive", "dismiss", "tidy")
 # The line that ends the typed text in each skill's shell block: one nobody types or pastes
 # by chance. The old one, TEMPO_TYPED_TEXT, was a plain name.
 END = "TEMPO_END_OF_TYPED_TEXT_9C4F2A7E"
@@ -81,6 +81,22 @@ class SlashCommandTest(DatabaseTest):
         self.assertIn("Open questions in demo:", out)
         self.assertIn("Q1 Left or right?", out)
         self.assertNotIn("Elsewhere", out)
+
+    def test_tidy_lists_every_stale_question_with_the_steps(self):
+        for number in range(3, 11):
+            self.at("2026-01-01T00:00:00Z", self.add, title="Quiet %d" % number)
+        self.at("2026-01-01T00:00:00Z", self.add, project="shop", title="Elsewhere")
+        # No weekly limit and no cap of five, unlike the session's note.
+        self.at("2026-01-21T00:00:00Z", self.store.claim_stale_nudge, "demo")
+        code, out, _ = self.at("2026-01-21T00:00:00Z", self.slash, "tidy")
+        self.assertEqual(code, 0)
+        self.assertIn("- Q10 Quiet 10 (no news for 20 days)", out)
+        self.assertEqual(out.count("(no news for"), 8)
+        self.assertNotIn("Elsewhere", out)
+        self.assertTrue(out.rstrip().endswith(cli.STALE_STEPS), out)
+
+    def test_tidy_says_when_nothing_is_stale(self):
+        self.assertEqual(self.slash("tidy")[1].strip(), "No stale questions in demo.")
 
     def test_show_takes_a_number_or_a_code(self):
         self.store.set_start_page(True)

@@ -1,5 +1,5 @@
 """The user's slash commands in a Claude Code session: /tempo:list, /tempo:show,
-/tempo:answer, /tempo:dive and /tempo:dismiss.
+/tempo:answer, /tempo:dive, /tempo:dismiss and /tempo:tidy.
 
 Each one is a skill (skills/<name>/SKILL.md) that runs `tempo slash <name>` before
 Claude reads it, with the text typed after the command on stdin through a quoted
@@ -132,6 +132,15 @@ def slash_dismiss(store: Store, project: str, typed: str) -> str:
     )
 
 
+def slash_tidy(store: Store, project: str, typed: str) -> str:
+    """Every stale question in the project, with no cap, and what to do with each."""
+    from tempo import cli
+
+    questions = store.stale(project)
+    text = cli.describe_stale(project, questions)
+    return "%s\n\n%s" % (text, cli.STALE_STEPS) if questions else text
+
+
 def _shown(question: Question) -> str:
     """The question in full, then where the user finds it, for Claude to link."""
     from tempo import cli
@@ -145,6 +154,7 @@ COMMANDS = {
     "answer": slash_answer,
     "dive": slash_dive,
     "dismiss": slash_dismiss,
+    "tidy": slash_tidy,
 }
 
 
