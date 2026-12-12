@@ -73,6 +73,7 @@ it). In chat, give the question in full with its options, its number linked to t
 `**[Q5](http://127.0.0.1:2204/#/shop/5): Where should the export button go?**` (with the page
 off, the plain number), so the user can answer in either place. `tempo add` refuses incomplete questions
 and reused numbers: fix the question, don't work around the check.
+Never name a Q number before `tempo add` has printed it, and don't guess the next one.
 
 Every choice you leave to the user goes into Tempo, however small, including the ones that
 sneak into a list of next steps ("say whether you want X", "tell me if Y"). A question that
