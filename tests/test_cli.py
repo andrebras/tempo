@@ -306,6 +306,32 @@ class CliTest(DatabaseTest):
         self.assertIn("Note: We dropped the feature", inbox)
         self.assertEqual(run("dismiss", "1")[0], 2)
 
+    def test_stale_lists_the_quiet_open_questions_and_checked_keeps_one(self):
+        self.at("2026-01-01T00:00:00Z", self.add, title="Which DB?")
+        self.at("2026-01-05T00:00:00Z", self.add, title="Which port?")
+        self.at("2026-01-20T00:00:00Z", self.add, title="Fresh")
+        code, out, _ = self.at("2026-01-21T00:00:00Z", run, "stale")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "Open questions in demo with no news for 14 days or more, the longest quiet first:",
+                "- Q1 Which DB? (no news for 20 days)",
+                "- Q2 Which port? (no news for 16 days)",
+            ],
+        )
+        code, out, _ = self.at("2026-01-21T00:00:00Z", run, "checked", "Q1")
+        self.assertEqual(code, 0)
+        self.assertIn("Marked Q1 checked: it isn't stale again for 14 days.", out)
+        listed = json.loads(self.at("2026-01-21T00:00:00Z", run, "stale", "--json")[1])
+        self.assertEqual([q["number"] for q in listed], [2])
+        self.assertEqual(listed[0]["quiet_days"], 16)
+        self.store.answer("demo", 2, "a", "")
+        self.assertEqual(
+            self.at("2026-01-21T00:00:00Z", run, "stale")[1].strip(), "No stale questions in demo."
+        )
+        self.assertEqual(run("checked", "2")[0], 2)
+
     def test_withdraw_needs_a_reason_and_shows_it(self):
         self.add()
         self.assertEqual(run("withdraw", "1", "--note", " ")[0], 2)

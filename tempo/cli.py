@@ -23,10 +23,12 @@ from typing import Any
 from tempo import log, slash
 from tempo.store import (
     CODE_ROOT,
+    STALE_AFTER,
     Entries,
     Entry,
     Question,
     QuestionError,
+    Questions,
     Store,
     branch_db,
     connect,
@@ -120,6 +122,13 @@ def _read_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]
     list_.add_argument("--json", action="store_true")
     list_.set_defaults(run=run_list)
 
+    stale = commands.add_parser(
+        "stale", help="List the open questions with no news for 14 days or more"
+    )
+    stale.add_argument("--project")
+    stale.add_argument("--json", action="store_true")
+    stale.set_defaults(run=run_stale)
+
 
 def _change_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Changing a question or a project after it was asked."""
@@ -138,6 +147,13 @@ def _change_commands(commands: argparse._SubParsersAction[argparse.ArgumentParse
     )
     withdraw.add_argument("--project")
     withdraw.set_defaults(run=run_withdraw)
+
+    checked = commands.add_parser(
+        "checked", help="Mark an open question checked and still valid, so it isn't stale"
+    )
+    checked.add_argument("number", type=_number)
+    checked.add_argument("--project")
+    checked.set_defaults(run=run_checked)
 
     reword = commands.add_parser("reword", help="Save a new version of a question")
     reword.add_argument("number", type=_number)
@@ -415,6 +431,17 @@ def run_list(args: argparse.Namespace) -> None:
                 question["title"],
             )
         )
+
+
+def run_stale(args: argparse.Namespace) -> None:
+    project = _project(args.project)
+    questions = _store().stale(project)
+    print(json.dumps(questions, indent=2) if args.json else describe_stale(project, questions))
+
+
+def run_checked(args: argparse.Namespace) -> None:
+    _store().checked(_project(args.project), args.number)
+    print("Marked Q%d checked: it isn't stale again for %d days." % (args.number, STALE_AFTER.days))
 
 
 def run_withdraw(args: argparse.Namespace) -> None:
@@ -1722,6 +1749,26 @@ def _describe_inbox(store: Store, entries: Entries, limit: int | None = None) ->
     if any(entry["kind"] == "followup" for entry in entries[:kept]):
         lines.append(follow_up)
     return "\n".join(lines), kept
+
+
+def describe_stale(project: str, questions: Questions) -> str:
+    """The stale questions, one line each, under a line that says what stale means."""
+    if not questions:
+        return "No stale questions in %s." % project
+    lines = [
+        "Open questions in %s with no news for %d days or more, the longest quiet first:"
+        % (project, STALE_AFTER.days)
+    ]
+    lines += stale_lines(questions)
+    return "\n".join(lines)
+
+
+def stale_lines(questions: Questions) -> list[str]:
+    """One line per stale question: its number, title and how long it has been quiet."""
+    return [
+        "- %s %s (no news for %d days)" % (q["label"], q["title"], q["quiet_days"])
+        for q in questions
+    ]
 
 
 def answered_label(question: Question) -> str:
