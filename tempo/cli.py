@@ -48,7 +48,14 @@ INSTALLED_PLUGINS = "~/.claude/plugins/installed_plugins.json"
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    # Older Pythons, such as 3.9, parse `tempo answer 12 --note x b` with no letter, since
+    # it is optional, and leave b over: it is still the letter.
+    late = len(extra) == 1 and not extra[0].startswith("-")
+    if late and getattr(args, "command", None) == "answer" and args.letter is None:
+        args.letter = extra.pop()
+    if extra:
+        parser.error("unrecognized arguments: %s" % " ".join(extra))
     if not getattr(args, "command", None):
         parser.print_help()
         return 1
