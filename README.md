@@ -197,7 +197,7 @@ answer reaches Claude once, right away.
 /tempo:list                          # the project's open questions
 /tempo:show 57                       # one question, with its options and thread
 /tempo:answer 57a                    # answer Q57 with option (a); also 57 a, Q57a, Q57 a)
-/tempo:answer 57a keep the old flag  # with a note
+/tempo:answer 57a keep the old flag  # with a note; 57a, keep the old flag works too
 /tempo:dive 57                       # ask for more ("Tell me more.")
 /tempo:dive 57 why not b?            # ask something specific
 /tempo:dismiss 57 not needed now     # close Q57 without answering; the note is optional

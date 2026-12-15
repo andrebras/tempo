@@ -4,6 +4,17 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `/tempo:answer` refused a letter followed by a comma, full stop, colon or semicolon, or
+  written in brackets, such as `3b, keep it small`, `2a. ok`, `4 b: fine` or `5(b)`. It
+  said the option "(b,)" did not exist and recorded nothing. These now answer with the
+  option, and the text after the mark is kept as the note. Words such as "because" or
+  "e.g." are still not read as a letter. `/tempo:dive 3b, why?` now asks about option (b)
+  too.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed

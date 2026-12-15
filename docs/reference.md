@@ -52,7 +52,7 @@ Claude Code refuses when Claude tries.
 | --- | --- |
 | `/tempo:list` | This project's open questions |
 | `/tempo:show 57` | One question with its options and thread (`57b` works too) |
-| `/tempo:answer 57a [note]` | Answer with option (a), with an optional note. `57 a`, `Q57a` and `Q57 a)` work too, and so does the start of the option's text, such as `61 yes` |
+| `/tempo:answer 57a [note]` | Answer with option (a), with an optional note. `57 a`, `Q57a`, `Q57 a)` and `57(a)` work too, as does a mark after the letter before the note (`57a, note`, `57a. note`, `57 a: note`), and so does the start of the option's text, such as `61 yes` |
 | `/tempo:dive 57 [follow-up]` | Ask for more; without text it asks "Tell me more.", and `57b` asks about option (b) |
 | `/tempo:dismiss 57 [note]` | Close the question without answering it, because it no longer matters, with an optional note saying why. It moves to Archived, and you can reopen it |
 | `/tempo:tidy` | Has Claude check every stale question in the project now (see [Stale questions](#stale-questions)) |
