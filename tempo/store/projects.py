@@ -256,7 +256,7 @@ class ProjectStore(QuestionStore):
                 row,
                 "context",
                 "claude",
-                "Moved from %s Q%d when %s joined %s." % (old, row["number"], old, new),
+                common.MOVE_NOTE % (old, row["number"], old, new),
             )
             moves.append({"from": row["number"], "to": number})
         self.db.execute(
