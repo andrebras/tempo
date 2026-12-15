@@ -30,7 +30,8 @@ class HooksEndToEndTest(unittest.TestCase):
         self.env = {
             key: value
             for key, value in os.environ.items()
-            if not key.startswith(("TEMPO_", "OQ_")) and key != "PYTHONPATH"
+            if not key.startswith(("TEMPO_", "OQ_"))
+            and key not in ("PYTHONPATH", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")
         }
         self.env.update(HOME=home, TEMPO_DB=self.db, TEMPO_PORT=str(TEST_PORT))
         self.reply("Carry on", "Done: the tests pass.")
