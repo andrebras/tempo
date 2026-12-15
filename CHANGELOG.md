@@ -4,6 +4,15 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- Another website open in your browser could show Tempo's page inside its own, in a frame,
+  hidden under something else, and trick you into clicking an answer. The page refused
+  answers sent by other websites, but clicks inside the frame count as the page's own. Its
+  server now tells the browser never to show the page in another site's frame.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
