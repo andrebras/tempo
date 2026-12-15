@@ -4,6 +4,18 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- With several Claude sessions open in one project, the first session whose hook ran took
+  every new answer and follow-up, even for questions another session asked. It then said
+  the answer belonged to another session, and the session that asked never received it.
+  A question now remembers the session that asked it, and its answers go only to that
+  session while it runs. Questions whose session has ended, and those asked before this
+  version, still go to any session of the project. Each session now has its own background
+  wait, so every session is woken for its own answers.
+
 ## [0.17.1] - 2026-12-12
 
 ### Fixed
