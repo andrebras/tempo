@@ -467,6 +467,37 @@ class CliTest(DatabaseTest):
             (question["answer"]["author"], question["answer"]["choice"]), ("user", "b")
         )
 
+    def test_answer_takes_a_code_such_as_12b(self):
+        # As `tempo show 1b` and `/tempo:answer 1b` do, and as the README says.
+        self.add()
+        self.assertEqual(run("answer", "1b"), (0, "Answered Q1: (b) Right\n", ""))
+        self.add()
+        code, out, _ = run("answer", "Q2B", "--note", "Nicer view")
+        self.assertEqual((code, out), (0, "Answered Q2: (b) Right / Note: Nicer view\n"))
+        self.add()
+        self.assertEqual(run("answer", "3a", "a")[:2], (0, "Answered Q3: (a) Left\n"))
+
+    def test_answer_needs_one_option_and_a_code_that_agrees(self):
+        self.add(options=["Yes", "No"])
+        code, _, err = run("answer", "1b", "a")
+        self.assertEqual(
+            (code, err), (2, "tempo: Q1b names option (b), but option (a) was given too\n")
+        )
+        code, _, err = run("answer", "1a", "no")
+        self.assertEqual(
+            (code, err), (2, "tempo: Q1a names option (a), but option (b) was given too\n")
+        )
+        code, _, err = run("answer", "1")
+        self.assertEqual((code, err), (2, "tempo: Give the option's letter, such as Q1a\n"))
+        for typed in ("1bc", "abc"):
+            with self.subTest(typed=typed):
+                err = io.StringIO()
+                with redirect_stderr(err), self.assertRaises(SystemExit) as end:
+                    cli.main(["answer", typed])
+                self.assertEqual(end.exception.code, 2)
+                self.assertIn("use a number such as 12, or a code such as 12b", err.getvalue())
+        self.assertEqual(self.store.get("demo", 1)["status"], "open")
+
     def test_answer_names_the_version_it_answered_once_reworded(self):
         self.add()
         self.store.reword("demo", 1, "Swapped", options=["Right", "Left"])
