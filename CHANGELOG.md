@@ -4,6 +4,15 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `tempo answer 12b` failed with "invalid _number value: '12b'", although `tempo show 12b`
+  and `/tempo:answer 12b` take such a code, and the README says answering "12b" works.
+  `tempo answer` now takes a code, and the letter after it can be left out. Given both,
+  as in `tempo answer 12b a`, they must name the same option, or nothing is recorded.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
