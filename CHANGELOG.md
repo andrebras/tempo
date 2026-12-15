@@ -4,6 +4,14 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- In `tempo tui`, moving to another question or clicking one just after the project was
+  renamed or merged elsewhere (on the page, or in another `tempo tui`) closed the screen
+  with an error. The screen now reloads and shows the project as it is.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
