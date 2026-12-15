@@ -1149,6 +1149,20 @@ class StaleTest(DatabaseTest):
         # A project with no row (no question ever asked) has nothing to nudge about.
         self.assertFalse(claim("2026-01-08T00:00:00Z", "empty"))
 
+    def test_a_renamed_or_joined_project_keeps_its_weekly_nudge(self):
+        def claim(when, project):
+            return self.at(when, self.store.claim_stale_nudge, project)
+
+        self.add(project="oakshop")
+        self.assertTrue(claim("2026-01-01T00:00:00Z", "oakshop"))
+        self.store.rename_project("oakshop", "Oak Shop")
+        self.assertFalse(claim("2026-01-02T00:00:00Z", "Oak Shop"))
+        # Joined into a project with questions that was never nudged: still this week's.
+        self.add(project="acme-shop")
+        self.store.rename_project("Oak Shop", "acme-shop")
+        self.assertFalse(claim("2026-01-03T00:00:00Z", "acme-shop"))
+        self.assertTrue(claim("2026-01-08T00:00:00Z", "acme-shop"))
+
     def test_a_nudge_already_given_this_week_is_refused_without_taking_the_lock(self):
         self.add()
         self.at("2026-01-01T00:00:00Z", self.store.claim_stale_nudge, "demo")
