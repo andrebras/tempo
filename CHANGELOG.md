@@ -4,6 +4,14 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Renaming a project, or merging it into another, forgot when its stale questions were
+  last named, so the next session could name them again in the same week. The project
+  now keeps the later of the two times.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
