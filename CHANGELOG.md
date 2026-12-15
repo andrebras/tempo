@@ -4,6 +4,14 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- In `tempo tui`, pasting with no note or follow-up open showed a hint to press `e` for a
+  note, but `e` picks option (e). The hint now says to pick an option or press `r`, then
+  paste.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
