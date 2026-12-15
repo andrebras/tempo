@@ -75,15 +75,17 @@ Hooks are small commands that Claude Code runs at fixed moments of a session. Te
 | Stop | Claude finishes a reply | Sends Claude back to work, at most once per reply: to read a new answer, to record a question it asked you in chat (a question number next to it counts only when that question is open in Tempo, so a number Claude made up doesn't), or to answer a follow-up waiting more than five minutes. Also starts the wait (below) |
 
 **The wait** (`tempo hook wait`) runs in the background while the project has open
-questions, one per project however many sessions are open. As soon as you answer or follow
-up, it exits and Claude Code wakes the session, even an idle one, with what you wrote. If
+questions, one per session. As soon as you answer or follow up, it exits and Claude Code
+wakes the session, even an idle one, with what you wrote. If
 nothing comes, it ends quietly after a week without waking anyone, and the next reply that
 ends starts a new one. It also ends when its session closes. It is an `asyncRewake` hook:
 Claude Code wakes Claude only when such a hook exits with code 2.
 
 Each answer is delivered once, and only to sessions of its own project: the folder Claude Code
-started the session in. Long lists are cut to fit what Claude Code shows of a hook; `tempo
-inbox` and `tempo list` print the rest. A Tempo problem never blocks your prompt or the
+started the session in. When several sessions run in one project, an answer goes to the
+session that asked the question. If that session has ended, or the question was asked
+outside a session or by an older Tempo, any session of the project gets it. Long lists are
+cut to fit what Claude Code shows of a hook; `tempo inbox` and `tempo list` print the rest. A Tempo problem never blocks your prompt or the
 session: the error goes to the page log. After you update Tempo, restart open sessions (for
 example with `claude --continue`); a session with older hooks says so once.
 

@@ -1103,11 +1103,11 @@ class CliTest(DatabaseTest):
         # It checked the inbox every 0.25 seconds until the second was up, without waiting.
         self.assertEqual(clock.slept, [0.25] * 4)
 
-    def marker(self, pid, project="demo", wait=True):
+    def marker(self, pid, project="demo", wait=True, session=None):
         """Leave a wait marker for the pid; with wait, the pid also runs `tempo wait`."""
         path = os.path.join(self.tmp.name, "wait-%d.json" % pid)
         with open(path, "w") as file:
-            json.dump({"pid": pid, "project": project}, file)
+            json.dump({"pid": pid, "project": project, "session": session}, file)
         if wait:
             self.waits[pid] = WAIT
         return path
@@ -1115,7 +1115,7 @@ class CliTest(DatabaseTest):
     def test_wait_leaves_a_marker_while_it_runs(self):
         seen = []
 
-        def inbox(project, limit=None):
+        def inbox(project, limit=None, session=None):
             seen.append(cli.wait_running("demo"))
             return "Answered"
 
@@ -1257,6 +1257,68 @@ class CliTest(DatabaseTest):
         dead = self.marker(ended.pid, wait=False)
         self.assertTrue(cli.wait_running("demo"))
         self.assertFalse(os.path.exists(dead))
+
+    def test_each_session_has_a_wait_of_its_own(self):
+        self.marker(os.getpid(), session="theirs")
+        self.assertFalse(cli.wait_running("demo", "mine"))
+        self.assertTrue(cli.wait_running("demo", "theirs"))
+        # A wait for no session in particular, such as `tempo wait` in a shell, covers all.
+        self.marker(os.getpid(), session=None)
+        self.assertTrue(cli.wait_running("demo", "mine"))
+
+    def test_add_records_the_claude_session_that_asks(self):
+        session = {"CLAUDE_CODE_SESSION_ID": "s-1", "CLAUDE_PID": "4242"}
+        with mock.patch.dict(os.environ, session):
+            options = ["--option", "Left", "--option", "Right"]
+            run("add", "--title", "Which way?", "--context", "Pick.", *options)
+        row = self.store.db.execute("SELECT session, session_pid FROM questions").fetchone()
+        self.assertEqual((row["session"], row["session_pid"]), ("s-1", 4242))
+
+    def test_a_hook_takes_only_its_own_sessions_news(self):
+        self.store.add("demo", "Mine?", "Pick.", ["L", "R"], session="mine", session_pid=101)
+        self.store.add("demo", "Theirs?", "Pick.", ["L", "R"], session="theirs", session_pid=202)
+        self.store.answer("demo", 1, "a")
+        self.store.answer("demo", 2, "a")
+        with mock.patch.object(cli, "claude_running", return_value=True):
+            text = cli.take_inbox("demo", session="mine")
+        self.assertIn("Q1", text)
+        self.assertNotIn("Q2", text)
+        self.assertEqual([e["number"] for e in self.store.undelivered("demo")], [2])
+
+    def test_claude_running_needs_the_pid_to_still_run_claude(self):
+        def ps(command):
+            listing = subprocess.CompletedProcess([], 0, stdout=command + "\n")
+            return mock.patch.object(cli.subprocess, "run", return_value=listing)
+
+        pid = os.getpid()  # Alive; what ps says it runs is made up below.
+        for command, expected in [
+            ("claude", True),
+            ("/usr/local/bin/node /usr/local/bin/claude --continue", True),
+            # A reused pid, even one whose path has a .claude folder in it.
+            ("/Users/a/.claude/worktrees/x/.venv/bin/python -m unittest", False),
+        ]:
+            with mock.patch.dict(cli._claude_seen, clear=True), ps(command):
+                self.assertEqual(cli.claude_running(pid), expected, command)
+        ended = subprocess.Popen(["true"])
+        ended.wait()
+        with mock.patch.dict(cli._claude_seen, clear=True):
+            self.assertFalse(cli.claude_running(ended.pid))
+
+    def test_claude_running_asks_ps_at_most_every_half_minute(self):
+        clock = FakeClock()
+        listing = subprocess.CompletedProcess([], 0, stdout="claude\n")
+        with (
+            mock.patch.dict(cli._claude_seen, clear=True),
+            mock.patch.object(cli.time, "time", clock.time),
+            mock.patch.object(cli.subprocess, "run", return_value=listing) as ps,
+        ):
+            cli.claude_running(os.getpid())
+            clock.now += 29
+            cli.claude_running(os.getpid())
+            self.assertEqual(ps.call_count, 1)
+            clock.now += 2
+            cli.claude_running(os.getpid())
+            self.assertEqual(ps.call_count, 2)
 
     def test_a_marker_whose_pid_now_runs_something_else_is_dropped(self):
         # A killed wait's pid can be given to another process, which is alive but no wait.

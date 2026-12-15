@@ -30,7 +30,8 @@ class HooksEndToEndTest(unittest.TestCase):
         self.env = {
             key: value
             for key, value in os.environ.items()
-            if not key.startswith(("TEMPO_", "OQ_")) and key != "PYTHONPATH"
+            if not key.startswith(("TEMPO_", "OQ_"))
+            and key not in ("PYTHONPATH", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")
         }
         self.env.update(HOME=home, TEMPO_DB=self.db, TEMPO_PORT=str(TEST_PORT))
         self.reply("Carry on", "Done: the tests pass.")
@@ -83,13 +84,13 @@ class HooksEndToEndTest(unittest.TestCase):
         )
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
 
-    def stop(self, active=False):
+    def stop(self, active=False, session=SESSION):
         """Why the Stop hook sends Claude back, or ""."""
         out = self.tempo(
             "hook",
             "stop",
             payload={
-                "session_id": SESSION,
+                "session_id": session,
                 "transcript_path": self.transcript,
                 "cwd": self.cwd,
                 "permission_mode": "default",
@@ -120,6 +121,26 @@ class HooksEndToEndTest(unittest.TestCase):
         self.assertIn("shop Q1 (Which DB?) answered (b) SQLite / Note: Smaller", context)
         self.assertEqual(self.prompt(), "")
         self.assertEqual(self.stop(), "")
+
+    def test_an_answer_goes_to_the_session_that_asked_while_it_runs(self):
+        # A stand-in for the asking session's Claude process: a program named claude.
+        claude = os.path.join(os.path.dirname(self.db), "claude")
+        os.symlink("/bin/sleep", claude)
+        process = subprocess.Popen([claude, "30"])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        self.env.update(CLAUDE_CODE_SESSION_ID=SESSION, CLAUDE_PID=str(process.pid))
+        self.ask_and_answer()
+        del self.env["CLAUDE_CODE_SESSION_ID"], self.env["CLAUDE_PID"]
+        other = "0d3e7c2a-9b1f-4e5d-8a6c-7f2b1e9d4c83"
+        self.assertEqual(self.stop(session=other), "")
+        self.assertIn("shop Q1 (Which DB?) answered (b) SQLite", self.stop())
+        # Once that session ends, its news goes to any session of the project.
+        with Store(connect(self.db)) as store:
+            store.follow_up("shop", 1, "Why?")
+        process.kill()
+        process.wait()
+        self.assertIn("asks for more: Why?", self.stop(session=other))
 
     def test_an_answer_reaches_the_end_of_the_reply_once(self):
         self.ask_and_answer()

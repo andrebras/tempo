@@ -82,6 +82,8 @@ CREATE TABLE IF NOT EXISTS questions (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   checked_at TEXT,
+  session TEXT,
+  session_pid INTEGER,
   UNIQUE (project, number)
 );
 CREATE TABLE IF NOT EXISTS versions (
@@ -272,9 +274,17 @@ def _add_stale_check(db: sqlite3.Connection) -> None:
     _add_column(db, "projects", "stale_nudged_at", "TEXT")
 
 
+def _add_question_session(db: sqlite3.Connection) -> None:
+    """The Claude session that asked each question, and the process it runs in, so the
+    user's answers go back to that session and not to another one in the same project."""
+    _add_column(db, "questions", "session", "TEXT")
+    _add_column(db, "questions", "session_pid", "INTEGER")
+
+
 ADDITIONS: list[Callable[[sqlite3.Connection], None]] = [
     _add_repo_identity,
     _add_stale_check,
+    _add_question_session,
 ]
 
 

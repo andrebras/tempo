@@ -391,6 +391,8 @@ def run_add(args: argparse.Namespace) -> None:
         goal=args.goal,
         start_here=args.start_here,
         number=args.number,
+        session=claude_session(),
+        session_pid=claude_pid(),
     )
     if args.json:
         print(json.dumps(question, indent=2))
@@ -505,7 +507,7 @@ def run_inbox(args: argparse.Namespace) -> None:
         if text:
             text += "\n(This is only shown: each project's sessions still receive it.)"
     else:
-        text = take_inbox(_project(args.project))
+        text = take_inbox(_project(args.project), session=claude_session())
     print(text or "Nothing new from the user.")
 
 
@@ -517,18 +519,24 @@ def run_wait(args: argparse.Namespace) -> int:
     # project renamed or joined in Settings while the wait runs is followed.
     path = None if named else folder_path(project_folder())
     project = _folder_project(path) if path else named
-    text = wait_for_news(project, path, args.timeout, args.interval)
+    text = wait_for_news(project, path, args.timeout, args.interval, session=claude_session())
     if text is not None:
         print(text or "Nothing new from the user.")
     return 0
 
 
 def wait_for_news(
-    project: str | None, path: str | None, timeout: float, interval: float, limit: int | None = None
+    project: str | None,
+    path: str | None,
+    timeout: float,
+    interval: float,
+    limit: int | None = None,
+    session: str | None = None,
 ) -> str | None:
     """Wait until the user answers or follows up, and return it, marked delivered. Return
     "" after timeout seconds (0: never), and None once the session is gone. With a path,
-    the project is that folder's, looked up on every check."""
+    the project is that folder's, looked up on every check. With a session, only the news
+    meant for that Claude session (see tempo/store/delivery.py)."""
     deadline = time.time() + timeout if timeout else None
     # The session's shell, or Claude Code for a wait a hook started. When it is gone, the
     # wait is an orphan: news it took would reach nobody, and could be meant for a later
@@ -541,15 +549,15 @@ def wait_for_news(
     # marker, and cuts the sleep short.
     before = {stop: signal.signal(stop, _stop_waiting) for stop in (signal.SIGTERM, signal.SIGHUP)}
     try:
-        _write_marker(marker, project)
+        _write_marker(marker, project, session)
         while True:
             current = _folder_project(path) if path else project
             if current != project:
                 project = current
-                _write_marker(marker, project)
+                _write_marker(marker, project, session)
             if os.getppid() != parent:
                 return None
-            text = take_inbox(project, limit)
+            text = take_inbox(project, limit, session)
             if text:
                 return text
             if deadline and time.time() >= deadline:
@@ -1061,17 +1069,21 @@ def _folder_project(path: str) -> str:
         return store.project_for(folder_name(path), path)
 
 
-def _write_marker(marker: str, project: str | None) -> None:
+def _write_marker(marker: str, project: str | None, session: str | None = None) -> None:
     """Write the wait marker whole, so the Stop hook never reads half of one."""
     with open(marker + ".tmp", "w", encoding="utf-8") as file:
-        json.dump({"pid": os.getpid(), "project": project}, file)
+        json.dump({"pid": os.getpid(), "project": project, "session": session}, file)
     os.replace(marker + ".tmp", marker)
 
 
-def wait_running(project: str) -> bool:
+def wait_running(project: str, session: str | None = None) -> bool:
     """Whether a wait covering the project is running, the hooks' or a `tempo wait`.
     Markers left by waits that were killed are removed, and so are those whose pid has
     since been given to a process that is not a wait.
+
+    With a session, a wait covers it when it waits for that session, or for no session
+    in particular (a `tempo wait` in the user's own shell, or an older Tempo's wait): each
+    Claude session in a project has a wait of its own, for its own questions' news.
 
     A wait that left no marker here (one from an install older than markers, or one
     whose database, and so its markers, are in another folder) counts for the project it
@@ -1095,7 +1107,10 @@ def wait_running(project: str) -> bool:
             alive = False
         if alive:
             marked.add(pid)
-            running = running or marker.get("project") in (None, project)
+            running = running or (
+                marker.get("project") in (None, project)
+                and marker.get("session") in (None, session)
+            )
         else:
             with contextlib.suppress(OSError):
                 os.remove(path)
@@ -1203,6 +1218,57 @@ def _alive(pid: int) -> bool:
     return True
 
 
+def claude_session() -> str | None:
+    """The Claude session this command runs in, from the id Claude Code gives every Bash
+    command and hook it runs, or None outside a session (the user's own shell, the page)."""
+    return os.environ.get("CLAUDE_CODE_SESSION_ID") or None
+
+
+def claude_pid() -> int | None:
+    """The process of the Claude session this command runs in, or None outside one."""
+    pid = os.environ.get("CLAUDE_PID", "")
+    return int(pid) if pid.isdigit() else None
+
+
+# Whether each Claude process was found running, and when, so a wait that checks every
+# two seconds runs ps for a process at most this often, in seconds.
+CLAUDE_RUNNING_FOR = 30.0
+_claude_seen: dict[int, tuple[float, bool]] = {}
+
+
+def claude_running(pid: int) -> bool:
+    """Whether a Claude session's process still runs: the pid is alive and still runs
+    Claude, not another program the pid was given to after the session ended. When ps
+    cannot tell, a live pid counts. A process found ended stays ended."""
+    seen = _claude_seen.get(pid)
+    if seen and (not seen[1] or time.time() - seen[0] < CLAUDE_RUNNING_FOR):
+        return seen[1]
+    found = _claude_runs(pid)
+    _claude_seen[pid] = (time.time(), found)
+    return found
+
+
+def _claude_runs(pid: int) -> bool:
+    """claude_running without the memory of earlier checks."""
+    if not _alive(pid):
+        return False
+    try:
+        # ps is looked up on PATH on purpose; the only value passed in is a number.
+        command = subprocess.run(  # noqa: S603
+            ["ps", "-o", "command=", "-p", str(pid)],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return True
+    # The program, or the script node runs, named claude: a folder such as ~/.claude/
+    # in a path names no Claude.
+    words = command.split()[:2]
+    return any(word.rsplit("/", 1)[-1].lower() == "claude" for word in words)
+
+
 def run_hook(args: argparse.Namespace) -> int:
     # Another tool that runs Claude sessions on the user's behalf sets this, so Tempo's
     # hooks stay quiet in those sessions.
@@ -1216,8 +1282,10 @@ def run_hook(args: argparse.Namespace) -> int:
     if not isinstance(payload, dict):
         payload = {}
     cwd = project_folder(payload)
+    session = payload.get("session_id")
+    session = session if isinstance(session, str) and session else None
     if args.event == "wait":
-        return hook_wait(cwd)
+        return hook_wait(cwd, session)
     if args.event == "stop":
         reason, project, outcome = stop_outcome(payload, cwd)
         log.write("hook", args.event, project, outcome)
@@ -1252,7 +1320,7 @@ def run_hook(args: argparse.Namespace) -> int:
             text = session_note(project, args.port, limit=room)
             outcome = "note sent" + page
         else:
-            text, delivered = deliver_inbox(project, limit=room)
+            text, delivered = deliver_inbox(project, limit=room, session=session)
             outcome = "delivered %d" % delivered if delivered else "nothing new"
     except Exception as error:
         log.write("hook", args.event, project, "error: %s" % error)
@@ -1275,12 +1343,13 @@ def run_hook(args: argparse.Namespace) -> int:
 HOOK_WAIT_SECONDS = 7 * 24 * 3600 - 60
 
 
-def hook_wait(cwd: str) -> int:
+def hook_wait(cwd: str, session: str | None = None) -> int:
     """The wait Claude Code runs in the background (asyncRewake) when a session starts and
     when a reply ends, while the project has open questions. Exit code 2 wakes Claude, even
     an idle session, and shows it stderr; exit code 0 ends quietly. So it ends with 2 only
     when the user answered or followed up, and with 0 when another wait already covers the
-    project, when the session is gone, or after HOOK_WAIT_SECONDS."""
+    session, when the session is gone, or after HOOK_WAIT_SECONDS. It takes only the news
+    meant for its session (see tempo/store/delivery.py)."""
     project = "-"
     try:
         named = setting("PROJECT")
@@ -1296,11 +1365,13 @@ def hook_wait(cwd: str) -> int:
         if not questions:
             log.write("hook", "wait", project, "quiet: no open questions")
             return 0
-        if wait_running(project):
+        if wait_running(project, session):
             log.write("hook", "wait", project, "quiet: a wait is running")
             return 0
         log.write("hook", "wait", project, "waiting")
-        text = wait_for_news(project, path, HOOK_WAIT_SECONDS, 2.0, limit=HOOK_TEXT_LIMIT)
+        text = wait_for_news(
+            project, path, HOOK_WAIT_SECONDS, 2.0, limit=HOOK_TEXT_LIMIT, session=session
+        )
     except SystemExit:
         log.write("hook", "wait", project, "ended: stopped")
         raise
@@ -1505,12 +1576,14 @@ def stop_outcome(payload: dict[str, Any], cwd: str) -> tuple[str | None, str, st
     if payload.get("stop_hook_active"):
         return None, "-", "let through: already sent back once"
     project = "-"
+    session = payload.get("session_id")
+    session = session if isinstance(session, str) and session else None
     try:
         project = setting("PROJECT") or project_name(cwd)
         if not project:
             # A folder with no name, such as "/", belongs to no project.
             return None, "-", "let through: no project"
-        inbox, delivered = deliver_inbox(project, limit=HOOK_TEXT_LIMIT)
+        inbox, delivered = deliver_inbox(project, limit=HOOK_TEXT_LIMIT, session=session)
         if inbox:
             return inbox, project, "delivered %d" % delivered
         page = page_on()
@@ -1519,7 +1592,13 @@ def stop_outcome(payload: dict[str, Any], cwd: str) -> tuple[str | None, str, st
             return unrecorded, project, "blocked: unrecorded question"
         with Store(connect()) as store:
             cutoff = datetime.now(timezone.utc) - FOLLOW_UP_GRACE
-            unanswered = store.unanswered_follow_ups(project, cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"))
+            unanswered = store.unanswered_follow_ups(
+                project,
+                cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                session,
+                claude_running,
+                claude_pid(),
+            )
             if unanswered:
                 reason = unanswered_note(store, unanswered, page)
                 return reason, project, "blocked: unanswered follow-ups %d" % len(unanswered)
@@ -1781,18 +1860,22 @@ def run_serve(args: argparse.Namespace) -> int | None:
 # Shared
 
 
-def take_inbox(project: str | None, limit: int | None = None) -> str:
-    """Return the user's undelivered answers and follow-ups as text, marking them seen."""
-    return deliver_inbox(project, limit)[0]
+def take_inbox(project: str | None, limit: int | None = None, session: str | None = None) -> str:
+    """Return the user's undelivered answers and follow-ups as text, marking them seen.
+    With a session, only those meant for that Claude session (see tempo/store/delivery.py)."""
+    return deliver_inbox(project, limit, session)[0]
 
 
-def deliver_inbox(project: str | None, limit: int | None = None) -> tuple[str, int]:
+def deliver_inbox(
+    project: str | None, limit: int | None = None, session: str | None = None
+) -> tuple[str, int]:
     """take_inbox, with how many answers and follow-ups it handed over. With a limit, it
     hands over only the entries whose text fits in that many characters (always at least
     one) and leaves the rest undelivered, for the next hook or `tempo inbox`."""
     # The text is built before the entries are marked delivered, so an error while
     # building it leaves them for the next hook instead of losing them.
-    with Store(connect()) as store, store.delivering(project) as entries:
+    store = Store(connect())
+    with store, store.delivering(project, session, claude_running, claude_pid()) as entries:
         text, kept = _describe_inbox(store, entries, limit)
         # Only the entries still in the list are marked delivered.
         del entries[kept:]

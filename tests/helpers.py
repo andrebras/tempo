@@ -20,7 +20,12 @@ class DatabaseTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         path = os.path.join(self.tmp.name, "questions.db")
         self.env = {"TEMPO_DB": path, "TEMPO_PROJECT": "demo"}
-        self.saved = {key: os.environ.get(key) for key in self.env}
+        # Tests run inside a Claude session too: its id and process would make every
+        # question added here that session's own.
+        session = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")
+        self.saved = {key: os.environ.get(key) for key in (*self.env, *session)}
+        for key in session:
+            os.environ.pop(key, None)
         os.environ.update(self.env)
         self.addCleanup(self.restore_env)
         self.store = Store(connect(path))

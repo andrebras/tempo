@@ -345,6 +345,47 @@ class ThreadTest(DatabaseTest):
             self.store.unanswered_follow_ups("demo", before="2026-01-01T09:00:00Z"), []
         )
 
+    def test_a_session_gets_only_its_own_news_while_the_asking_session_runs(self):
+        self.add(session="mine", session_pid=101)
+        self.add(session="theirs", session_pid=202)
+        self.add(session="ended", session_pid=303)
+        self.add()  # Asked before Tempo kept track of sessions, or outside one.
+        for number in (1, 2, 3, 4):
+            self.store.answer("demo", number, "a")
+        running = {101, 202}.__contains__
+        taken = self.store.take_undelivered("demo", "mine", running)
+        self.assertEqual([entry["number"] for entry in taken], [1, 3, 4])
+        self.assertNotIn("owner", taken[0])
+        # The other session still gets its own answer.
+        self.assertEqual(
+            [e["number"] for e in self.store.take_undelivered("demo", "theirs", running)], [2]
+        )
+
+    def test_a_question_from_the_same_claude_process_is_the_sessions_own(self):
+        # After /clear, or from a subagent, the id can differ while the process is the same.
+        self.add(session="before-clear", session_pid=101)
+        self.add(session="theirs", session_pid=202)
+        for number in (1, 2):
+            self.store.answer("demo", number, "a")
+        taken = self.store.take_undelivered("demo", "after-clear", lambda pid: True, pid=101)
+        self.assertEqual([entry["number"] for entry in taken], [1])
+
+    def test_without_a_session_every_answer_is_taken(self):
+        self.add(session="theirs", session_pid=202)
+        self.store.answer("demo", 1, "a")
+        self.assertEqual(len(self.store.take_undelivered("demo", None, lambda pid: True)), 1)
+
+    def test_a_follow_up_left_unanswered_is_raised_only_in_the_asking_session(self):
+        self.add(session="theirs", session_pid=202)
+        self.add(session="mine", session_pid=101)
+        for number in (1, 2):
+            self.store.follow_up("demo", number, "Why?")
+        self.store.take_undelivered()
+        unanswered = self.store.unanswered_follow_ups(
+            "demo", "2999-01-01T00:00:00Z", "mine", lambda pid: True
+        )
+        self.assertEqual([entry["number"] for entry in unanswered], [2])
+
 
 class ListTest(DatabaseTest):
     def test_statuses_gives_each_of_a_projects_questions_by_number(self):

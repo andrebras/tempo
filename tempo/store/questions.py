@@ -46,7 +46,11 @@ class QuestionStore(StoreBase):
         goal: str | None = None,
         start_here: str | None = None,
         number: int | None = None,
+        session: str | None = None,
+        session_pid: int | None = None,
     ) -> Question:
+        """Add a question. session and session_pid name the Claude session that asks it
+        and its process, so the user's answer goes back to that session (see delivery)."""
         project = _project_name(_required(project, "project"))
         title = _required(title, "title")
         context = _required(context, "context")
@@ -66,9 +70,10 @@ class QuestionStore(StoreBase):
                 )
             stamp = common.now()
             cursor = self.db.execute(
-                "INSERT INTO questions (project, number, goal, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (project, number, goal, stamp, stamp),
+                "INSERT INTO questions"
+                " (project, number, goal, created_at, updated_at, session, session_pid)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (project, number, goal, stamp, stamp, session or None, session_pid),
             )
             # An INSERT always sets lastrowid; it is only None for other statements.
             question_id = cast(int, cursor.lastrowid)
