@@ -4,6 +4,16 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Dragging over a question's text in the sidebar's popup could close the popup with an
+  error when the text held a joined emoji (such as 👩‍💻) or a letter with a separate accent
+  mark near the right edge. Even without the error, the copied text split joined emoji,
+  dropped letters under their accents and shifted the rest of the line. The copy now
+  matches what the screen shows.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
