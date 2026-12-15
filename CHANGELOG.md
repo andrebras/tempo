@@ -4,6 +4,14 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A question dismissed and then reopened before Claude had heard of the dismissal still
+  reached Claude as dismissed, so Claude dropped a question that was open again. A
+  dismissal that has been reopened is no longer passed on.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
