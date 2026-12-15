@@ -169,6 +169,22 @@ class BoardTest(DatabaseTest):
         self.assertTrue(board.changed())
         self.assertEqual(board.number, 1)
 
+    def test_moving_just_after_the_project_was_renamed_elsewhere_reloads(self):
+        self.add(title="One")
+        self.add(title="Two")
+        by_key, by_click = self.board(), self.board()
+        canvas = TextCanvas(24, 100)
+        draw(by_click, canvas)
+        one = next(t for t in by_click.targets if t.kind == "question" and t.value == 1)
+        # Renamed by another program before the screen's next check for changes: the
+        # questions the board still lists are no longer in demo.
+        self.store.rename_project("demo", "oakshop")
+        by_key.press("j")
+        by_click.click(one.y, one.left)
+        for board in (by_key, by_click):
+            self.assertEqual((board.project, board.questions), ("demo", []))
+            self.assertIsNone(board.question)
+
     def test_a_rewording_shows_without_moving(self):
         self.add(title="Old")
         board = self.board()

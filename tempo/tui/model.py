@@ -321,7 +321,7 @@ class Board:
                 self.focus = "detail"
         elif here.kind == "question":
             self.number, self.scroll, self.focus = int(here.value), 0, "questions"
-            self.question = self.store.get(self.project, self.number)
+            self._show(self.number)
 
     def drag(self, y: int, x: int, start: bool = False) -> None:
         """A drag over the question's text, as in a terminal: start at line y, column x,
@@ -426,9 +426,17 @@ class Board:
                 index = numbers.index(self.number) + step
                 if 0 <= index < len(numbers):
                     self.number, self.scroll = numbers[index], 0
-                    self.question = self.store.get(self.project, self.number)
+                    self._show(self.number)
         else:
             self.scroll = max(0, self.scroll + step)
+
+    def _show(self, number: int) -> None:
+        """Load the newly selected question. If another program renamed or merged its
+        project since the last reload, it is no longer here: reload, as _save does."""
+        try:
+            self.question = self.store.get(self.project, number)
+        except QuestionError:
+            self.reload()
 
     def _selected(self) -> bool:
         if self.question is None:
