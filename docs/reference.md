@@ -84,7 +84,7 @@ Claude Code wakes Claude only when such a hook exits with code 2.
 Each answer is delivered once, and only to sessions of its own project: the folder Claude Code
 started the session in. When several sessions run in one project, an answer goes to the
 session that asked the question. If that session has ended, or the question was asked
-outside a session or before Tempo 0.18, any session of the project gets it. Long lists are cut to fit what Claude Code shows of a hook; `tempo
+outside a session or by an older Tempo, any session of the project gets it. Long lists are cut to fit what Claude Code shows of a hook; `tempo
 inbox` and `tempo list` print the rest. A Tempo problem never blocks your prompt or the
 session: the error goes to the page log. After you update Tempo, restart open sessions (for
 example with `claude --continue`); a session with older hooks says so once.
