@@ -4,7 +4,7 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.17.2] - 2026-12-15
 
 ### Fixed
 
@@ -962,7 +962,8 @@ All notable changes to Tempo are listed here. The format follows
 - First version: questions in SQLite, the `tempo` command, hooks, a skill, and a local page
   to read, follow up on and answer them.
 
-[Unreleased]: https://github.com/andrebras/tempo/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/andrebras/tempo/compare/v0.17.2...HEAD
+[0.17.2]: https://github.com/andrebras/tempo/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/andrebras/tempo/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/andrebras/tempo/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/andrebras/tempo/compare/v0.16.0...v0.16.1
