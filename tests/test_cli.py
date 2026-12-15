@@ -476,6 +476,10 @@ class CliTest(DatabaseTest):
         self.assertEqual((code, out), (0, "Answered Q2: (b) Right / Note: Nicer view\n"))
         self.add()
         self.assertEqual(run("answer", "3a", "a")[:2], (0, "Answered Q3: (a) Left\n"))
+        # The letter may still come after an option, as before it became optional.
+        self.add()
+        code, out, _ = run("answer", "4", "--note", "Nicer view", "b")
+        self.assertEqual((code, out), (0, "Answered Q4: (b) Right / Note: Nicer view\n"))
 
     def test_answer_needs_one_option_and_a_code_that_agrees(self):
         self.add(options=["Yes", "No"])
@@ -489,6 +493,10 @@ class CliTest(DatabaseTest):
         )
         code, _, err = run("answer", "1")
         self.assertEqual((code, err), (2, "tempo: Give the option's letter, such as Q1a\n"))
+        err = io.StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit):
+            cli.main(["answer", "1", "--bogus"])
+        self.assertIn("unrecognized arguments: --bogus", err.getvalue())
         for typed in ("1bc", "abc"):
             with self.subTest(typed=typed):
                 err = io.StringIO()
