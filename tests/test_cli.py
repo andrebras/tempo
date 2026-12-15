@@ -1286,11 +1286,39 @@ class CliTest(DatabaseTest):
         self.assertEqual([e["number"] for e in self.store.undelivered("demo")], [2])
 
     def test_claude_running_needs_the_pid_to_still_run_claude(self):
-        # This test's own process is alive but runs Python, as a reused pid would.
-        self.assertFalse(cli.claude_running(os.getpid()))
+        def ps(command):
+            listing = subprocess.CompletedProcess([], 0, stdout=command + "\n")
+            return mock.patch.object(cli.subprocess, "run", return_value=listing)
+
+        pid = os.getpid()  # Alive; what ps says it runs is made up below.
+        for command, expected in [
+            ("claude", True),
+            ("/usr/local/bin/node /usr/local/bin/claude --continue", True),
+            # A reused pid, even one whose path has a .claude folder in it.
+            ("/Users/a/.claude/worktrees/x/.venv/bin/python -m unittest", False),
+        ]:
+            with mock.patch.dict(cli._claude_seen, clear=True), ps(command):
+                self.assertEqual(cli.claude_running(pid), expected, command)
         ended = subprocess.Popen(["true"])
         ended.wait()
-        self.assertFalse(cli.claude_running(ended.pid))
+        with mock.patch.dict(cli._claude_seen, clear=True):
+            self.assertFalse(cli.claude_running(ended.pid))
+
+    def test_claude_running_asks_ps_at_most_every_half_minute(self):
+        clock = FakeClock()
+        listing = subprocess.CompletedProcess([], 0, stdout="claude\n")
+        with (
+            mock.patch.dict(cli._claude_seen, clear=True),
+            mock.patch.object(cli.time, "time", clock.time),
+            mock.patch.object(cli.subprocess, "run", return_value=listing) as ps,
+        ):
+            cli.claude_running(os.getpid())
+            clock.now += 29
+            cli.claude_running(os.getpid())
+            self.assertEqual(ps.call_count, 1)
+            clock.now += 2
+            cli.claude_running(os.getpid())
+            self.assertEqual(ps.call_count, 2)
 
     def test_a_marker_whose_pid_now_runs_something_else_is_dropped(self):
         # A killed wait's pid can be given to another process, which is alive but no wait.

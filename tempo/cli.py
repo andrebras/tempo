@@ -1220,7 +1220,7 @@ def _alive(pid: int) -> bool:
 
 def claude_session() -> str | None:
     """The Claude session this command runs in, from the id Claude Code gives every Bash
-    command it runs, or None outside a session (the user's own shell, the page)."""
+    command and hook it runs, or None outside a session (the user's own shell, the page)."""
     return os.environ.get("CLAUDE_CODE_SESSION_ID") or None
 
 
@@ -1230,10 +1230,26 @@ def claude_pid() -> int | None:
     return int(pid) if pid.isdigit() else None
 
 
+# Whether each Claude process was found running, and when, so a wait that checks every
+# two seconds runs ps for a process at most this often, in seconds.
+CLAUDE_RUNNING_FOR = 30.0
+_claude_seen: dict[int, tuple[float, bool]] = {}
+
+
 def claude_running(pid: int) -> bool:
     """Whether a Claude session's process still runs: the pid is alive and still runs
     Claude, not another program the pid was given to after the session ended. When ps
-    cannot tell, a live pid counts."""
+    cannot tell, a live pid counts. A process found ended stays ended."""
+    seen = _claude_seen.get(pid)
+    if seen and (not seen[1] or time.time() - seen[0] < CLAUDE_RUNNING_FOR):
+        return seen[1]
+    found = _claude_runs(pid)
+    _claude_seen[pid] = (time.time(), found)
+    return found
+
+
+def _claude_runs(pid: int) -> bool:
+    """claude_running without the memory of earlier checks."""
     if not _alive(pid):
         return False
     try:
@@ -1247,7 +1263,10 @@ def claude_running(pid: int) -> bool:
         ).stdout
     except (OSError, subprocess.SubprocessError):
         return True
-    return "claude" in command.lower()
+    # The program, or the script node runs, named claude: a folder such as ~/.claude/
+    # in a path names no Claude.
+    words = command.split()[:2]
+    return any(word.rsplit("/", 1)[-1].lower() == "claude" for word in words)
 
 
 def run_hook(args: argparse.Namespace) -> int:
@@ -1574,7 +1593,11 @@ def stop_outcome(payload: dict[str, Any], cwd: str) -> tuple[str | None, str, st
         with Store(connect()) as store:
             cutoff = datetime.now(timezone.utc) - FOLLOW_UP_GRACE
             unanswered = store.unanswered_follow_ups(
-                project, cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"), session, claude_running
+                project,
+                cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                session,
+                claude_running,
+                claude_pid(),
             )
             if unanswered:
                 reason = unanswered_note(store, unanswered, page)
@@ -1852,7 +1875,7 @@ def deliver_inbox(
     # The text is built before the entries are marked delivered, so an error while
     # building it leaves them for the next hook instead of losing them.
     store = Store(connect())
-    with store, store.delivering(project, session, claude_running) as entries:
+    with store, store.delivering(project, session, claude_running, claude_pid()) as entries:
         text, kept = _describe_inbox(store, entries, limit)
         # Only the entries still in the list are marked delivered.
         del entries[kept:]
