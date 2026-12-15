@@ -4,6 +4,14 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The page's server answered a request whose body was nested thousands of levels deep
+  (such as 50,000 "[" in a row) with a server error, and wrote a long error trace to its
+  log. It now refuses such a body as invalid JSON, like any other unreadable body.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
