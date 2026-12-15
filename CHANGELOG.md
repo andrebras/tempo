@@ -4,6 +4,15 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Merging a project into another hid its follow-ups still waiting for Claude's reply. The
+  note "Moved from … when … joined …" that a merge adds to each moved question counted as
+  Claude's reply, so the Stop hook stopped sending Claude back to answer them. The note no
+  longer counts.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
