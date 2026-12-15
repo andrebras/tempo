@@ -287,6 +287,23 @@ class BoardTest(DatabaseTest):
         self.assertEqual(self.store.get("demo", 2)["answer"]["body"], "Go with a.\nbut why?")
         self.assertEqual(self.store.get("demo", 1)["status"], "open")
 
+    def test_a_paste_elsewhere_names_the_keys_that_start_a_note(self):
+        self.add()
+        board = self.board()
+        board.paste("Go with a.")
+        hint = board.message
+        # There is no key for a note: picking an option starts one. e picks option (e),
+        # which this question doesn't have, so a hint naming e for a note sends nowhere.
+        board.press("e")
+        self.assertEqual(board.mode, "normal")
+        self.assertEqual(board.message, ("Option (e) does not exist", "error"))
+        self.assertEqual(
+            hint, ("Pick an option (its letter) or press r for a follow-up, then paste.", "error")
+        )
+        board.press("a")
+        board.paste("Go with a.")
+        self.assertEqual((board.mode, board.typed), ("note", "Go with a."))
+
     def test_an_empty_follow_up_is_refused_with_the_stores_words(self):
         self.add()
         board = self.board()
