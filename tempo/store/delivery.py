@@ -5,7 +5,9 @@ Several Claude sessions can run in one project. A question remembers the session
 asked it (questions.session) and that session's process (questions.session_pid). A
 session asking for news gets the news of its own questions, and of questions no running
 session owns: those asked before Tempo kept track, outside a session, or by a session
-that has since ended. It never takes the news of another session that still runs."""
+that has since ended. It never takes the news of another session that still runs.
+A question asked from the same Claude process counts as the session's own even under
+another id (after /clear, or from a subagent), so its news is never stuck."""
 
 from __future__ import annotations
 
@@ -29,12 +31,13 @@ class DeliveryStore(StoreBase):
         project: str | None = None,
         session: str | None = None,
         running: Running | None = None,
+        pid: int | None = None,
     ) -> Entries:
         """Return the user's undelivered entries and mark them delivered in one
         transaction, so two readers at once (two sessions' hooks, or a prompt's hook and
         the background wait) never both pass on the same entry. With a session, only
         the entries meant for it (see the module's note)."""
-        with self.delivering(project, session, running) as entries:
+        with self.delivering(project, session, running, pid) as entries:
             return entries
 
     @contextlib.contextmanager
@@ -43,6 +46,7 @@ class DeliveryStore(StoreBase):
         project: str | None = None,
         session: str | None = None,
         running: Running | None = None,
+        pid: int | None = None,
     ) -> Iterator[Entries]:
         """take_undelivered for a caller that still has work to do with the entries, such
         as building the text that hands them over: they are marked delivered only when
@@ -50,7 +54,7 @@ class DeliveryStore(StoreBase):
         still in the list then are marked: a caller that hands over just some of them
         removes the others from the list, and they stay undelivered."""
         with self._transaction():
-            entries = _for_session(self._undelivered(project), session, running)
+            entries = _for_session(self._undelivered(project), session, running, pid)
             yield entries
             self.mark_delivered([entry["id"] for entry in entries if entry["kind"] != "dismiss"])
             self._mark_dismissals_delivered(
@@ -105,6 +109,7 @@ class DeliveryStore(StoreBase):
         before: str,
         session: str | None = None,
         running: Running | None = None,
+        pid: int | None = None,
     ) -> Entries:
         """The latest follow-up of each question in the project, open or answered, that
         reached Claude before the given time with nothing after it: no context or reword
@@ -124,7 +129,7 @@ class DeliveryStore(StoreBase):
             (project, before),
         )
         entries = [dict(_entry_dict(row), **_where(row)) for row in rows]
-        return _for_session(entries, session, running)
+        return _for_session(entries, session, running, pid)
 
     def _mark_dismissals_delivered(self, dismissal_ids: Ids) -> None:
         if not dismissal_ids:
@@ -161,18 +166,22 @@ def _where(row: sqlite3.Row) -> Entry:
     }
 
 
-def _for_session(entries: Entries, session: str | None, running: Running | None) -> Entries:
-    """The entries meant for the session (see the module's note), without the owner keys.
-    Without a session, such as `tempo inbox` in the user's own shell, all of them. Each
-    owner's process is checked once."""
+def _for_session(
+    entries: Entries, session: str | None, running: Running | None, pid: int | None = None
+) -> Entries:
+    """The entries meant for the session, whose process is pid (see the module's note),
+    without the owner keys. Without a session, such as `tempo inbox` in the user's own
+    shell, all of them. Each owner's process is checked once."""
     checked: dict[int, bool] = {}
 
     def elsewhere(entry: Entry) -> bool:
-        owner, pid = entry.pop("owner"), entry.pop("owner_pid")
-        if not session or not owner or owner == session or pid is None or running is None:
+        owner, owner_pid = entry.pop("owner"), entry.pop("owner_pid")
+        if not session or not owner or owner == session or owner_pid is None:
             return False
-        if pid not in checked:
-            checked[pid] = running(pid)
-        return checked[pid]
+        if owner_pid == pid or running is None:
+            return False
+        if owner_pid not in checked:
+            checked[owner_pid] = running(owner_pid)
+        return checked[owner_pid]
 
     return [entry for entry in entries if not elsewhere(entry)]

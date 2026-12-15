@@ -361,6 +361,15 @@ class ThreadTest(DatabaseTest):
             [e["number"] for e in self.store.take_undelivered("demo", "theirs", running)], [2]
         )
 
+    def test_a_question_from_the_same_claude_process_is_the_sessions_own(self):
+        # After /clear, or from a subagent, the id can differ while the process is the same.
+        self.add(session="before-clear", session_pid=101)
+        self.add(session="theirs", session_pid=202)
+        for number in (1, 2):
+            self.store.answer("demo", number, "a")
+        taken = self.store.take_undelivered("demo", "after-clear", lambda pid: True, pid=101)
+        self.assertEqual([entry["number"] for entry in taken], [1])
+
     def test_without_a_session_every_answer_is_taken(self):
         self.add(session="theirs", session_pid=202)
         self.store.answer("demo", 1, "a")
