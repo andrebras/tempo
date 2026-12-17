@@ -35,6 +35,12 @@ All notable changes to Tempo are listed here. The format follows
 - In `tempo tui`, pasting with no note or follow-up open showed a hint to press `e` for a
   note, but `e` picks option (e). The hint now says to pick an option or press `r`, then
   paste.
+- `/tempo:answer` refused a letter followed by a comma, full stop, colon or semicolon, or
+  written in brackets, such as `3b, keep it small`, `2a. ok`, `4 b: fine` or `5(b)`. It
+  said the option "(b,)" did not exist and recorded nothing. These now answer with the
+  option, and the text after the mark is kept as the note. Words such as "because" or
+  "e.g." are still not read as a letter. `/tempo:dive 3b, why?` now asks about option (b)
+  too.
 
 ### Security
 
