@@ -321,7 +321,7 @@ class Board:
                 self.focus = "detail"
         elif here.kind == "question":
             self.number, self.scroll, self.focus = int(here.value), 0, "questions"
-            self.question = self.store.get(self.project, self.number)
+            self._show(self.number)
 
     def drag(self, y: int, x: int, start: bool = False) -> None:
         """A drag over the question's text, as in a terminal: start at line y, column x,
@@ -351,8 +351,11 @@ class Board:
         """The sidebar's own keys; False for a key it reads as the full view does. In the
         list, h and l switch project, Enter opens the question and g goes to the project's
         Claude session; the list only browses, so no other letter answers or writes there.
-        Once the question is open, h or Esc goes back to the list."""
+        Once the question is open, h or Esc goes back to the list, and Tab does nothing:
+        the sidebar has no other panel to move to."""
         if self.focus == "detail":
+            if key in ("tab", "btab"):
+                return True
             if key not in ("h", "left", "esc"):
                 return False
             self.focus = "questions"
@@ -409,7 +412,10 @@ class Board:
         if self.mode in TYPING:
             self._insert("".join(char for char in text if char == "\n" or char.isprintable()))
         elif self.mode == "normal":
-            self.message = ("Paste into a note (e after picking) or a follow-up (r).", "error")
+            self.message = (
+                "Pick an option (its letter) or press r for a follow-up, then paste.",
+                "error",
+            )
 
     def move(self, step: int) -> None:
         """j/k in the focused panel: another project, another question, or scroll."""
@@ -426,9 +432,17 @@ class Board:
                 index = numbers.index(self.number) + step
                 if 0 <= index < len(numbers):
                     self.number, self.scroll = numbers[index], 0
-                    self.question = self.store.get(self.project, self.number)
+                    self._show(self.number)
         else:
             self.scroll = max(0, self.scroll + step)
+
+    def _show(self, number: int) -> None:
+        """Load the newly selected question. If another program renamed or merged its
+        project since the last reload, it is no longer here: reload, as _save does."""
+        try:
+            self.question = self.store.get(self.project, number)
+        except QuestionError:
+            self.reload()
 
     def _selected(self) -> bool:
         if self.question is None:

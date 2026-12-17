@@ -198,7 +198,7 @@ answer reaches Claude once, right away.
 /tempo:list                          # the project's open questions
 /tempo:show 57                       # one question, with its options and thread
 /tempo:answer 57a                    # answer Q57 with option (a); also 57 a, Q57a, Q57 a)
-/tempo:answer 57a keep the old flag  # with a note
+/tempo:answer 57a keep the old flag  # with a note; 57a, keep the old flag works too
 /tempo:dive 57                       # ask for more ("Tell me more.")
 /tempo:dive 57 why not b?            # ask something specific
 /tempo:dismiss 57 not needed now     # close Q57 without answering; the note is optional
@@ -265,7 +265,8 @@ commands, settings and environment variables are in [docs/reference.md](docs/ref
 
 The page only listens on `127.0.0.1`. It refuses requests addressed to any other host name, and
 only accepts answers sent as JSON from the page itself, so other websites open in your browser
-can't answer for you. There is no login: anyone using your account on this machine can read
+can't answer for you. Nor can they show the page inside one of theirs (in a frame) to trick
+you into clicking it. There is no login: anyone using your account on this machine can read
 and answer your questions.
 
 The database and the page's log are private to your account: only you can read or write them
