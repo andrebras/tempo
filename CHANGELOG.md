@@ -8,6 +8,20 @@ All notable changes to Tempo are listed here. The format follows
 
 ### Fixed
 
+- In the sidebar's popup, and in the sidebar outside tmux with a question open, pressing
+  Tab or Shift-Tab closed the screen with an error. Both keys now do nothing there, since
+  the sidebar has no other panel to move to.
+- A question dismissed and then reopened before Claude had heard of the dismissal still
+  reached Claude as dismissed, so Claude dropped a question that was open again. A
+  dismissal that has been reopened is no longer passed on.
+- Dragging over a question's text in the sidebar's popup could close the popup with an
+  error when the text held a joined emoji (such as 👩‍💻) or a letter with a separate accent
+  mark near the right edge. Even without the error, the copied text split joined emoji,
+  dropped letters under their accents and shifted the rest of the line. The copy now
+  matches what the screen shows.
+- Renaming a project, or merging it into another, forgot when its stale questions were
+  last named, so the next session could name them again in the same week. The project
+  now keeps the later of the two times.
 - The page's server answered a request whose body was nested thousands of levels deep
   (such as 50,000 "[" in a row) with a server error, and wrote a long error trace to its
   log. It now refuses such a body as invalid JSON, like any other unreadable body.
