@@ -149,7 +149,7 @@ Claude as the reason. The question moves to Archived, and the page moves on to t
 question. In Archived, a dismissed question is marked "Dismissed", and one Claude closed with
 `tempo withdraw` is marked "Withdrawn by Claude"; the question shows your note or Claude's
 reason, and its thread shows when it was dismissed and reopened. **Reopen to answer** opens it
-again.
+again. If you reopen it before Claude has heard of the dismissal, Claude is never told about it.
 
 ## Stale questions
 
@@ -158,7 +158,8 @@ context) and no check by Claude for 14 days or more. The code, the plan or anoth
 may have settled it in the meantime.
 
 When a session starts in a project with stale questions, the SessionStart hook names up to
-five of them, the oldest first, at most once a week per project. Claude checks each
+five of them, the oldest first, at most once a week per project (renaming or merging a
+project keeps its week). Claude checks each
 against the repo (code, branches, pull requests) and its thread, without holding up your
 request:
 
@@ -195,7 +196,8 @@ merge the old project into the new one:
   and `k`, press `Enter`, then `y` (`n` or `Esc` cancels).
 
 The moved questions get new numbers after the other project's, and each gets a note with its
-old number, such as "Moved from tempo Q2 when tempo joined Tempo." A project with no questions
+old number, such as "Moved from tempo Q2 when tempo joined Tempo." The note isn't a reply
+from Claude, so a follow-up still waiting for one keeps waiting. A project with no questions
 leaves the list once its folders are gone; folders in the system's temporary folders, such as
 `/tmp`, are never remembered.
 

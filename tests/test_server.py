@@ -2,6 +2,7 @@ import http.client
 import io
 import json
 import os
+import sys
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
@@ -147,6 +148,17 @@ class ServerTest(DatabaseTest):
         self.assertEqual((status, reply["error"]), (400, "Invalid Content-Length"))
         status, reply = self.post_raw("/api/questions/demo/1/answer", b'{"choice": "a"')
         self.assertEqual((status, reply["error"]), (400, "Invalid JSON"))
+        self.assertEqual(self.store.get("demo", 1)["status"], "open")
+
+    def test_a_body_nested_too_deeply_is_refused_as_invalid_json(self):
+        # Python's JSON reader gives up on deep nesting with a RecursionError, not a
+        # ValueError: it must still be a bad request, not a server error with a traceback.
+        log = mock.patch("sys.stderr", io.StringIO())
+        log.start()
+        self.addCleanup(log.stop)
+        status, reply = self.post_raw("/api/questions/demo/1/answer", b"[" * 50_000)
+        self.assertEqual((status, reply["error"]), (400, "Invalid JSON"))
+        self.assertEqual(sys.stderr.getvalue(), "")
         self.assertEqual(self.store.get("demo", 1)["status"], "open")
 
     def test_an_unexpected_error_answers_with_a_json_500(self):
