@@ -109,7 +109,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
-        except ValueError:
+        except (ValueError, RecursionError):
+            # A body nested too deeply (thousands of "[") stops the JSON reader with a
+            # RecursionError: it is still a bad body, not an error in Tempo.
             self._json(400, {"error": "Invalid JSON"})
             return
         if not isinstance(body, dict):
@@ -174,6 +176,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        # No other site may show the page in a frame, where it could be hidden under a
+        # decoy to trick clicks: clicks inside the frame carry the page's own Origin.
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 

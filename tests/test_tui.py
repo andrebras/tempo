@@ -169,6 +169,22 @@ class BoardTest(DatabaseTest):
         self.assertTrue(board.changed())
         self.assertEqual(board.number, 1)
 
+    def test_moving_just_after_the_project_was_renamed_elsewhere_reloads(self):
+        self.add(title="One")
+        self.add(title="Two")
+        by_key, by_click = self.board(), self.board()
+        canvas = TextCanvas(24, 100)
+        draw(by_click, canvas)
+        one = next(t for t in by_click.targets if t.kind == "question" and t.value == 1)
+        # Renamed by another program before the screen's next check for changes: the
+        # questions the board still lists are no longer in demo.
+        self.store.rename_project("demo", "oakshop")
+        by_key.press("j")
+        by_click.click(one.y, one.left)
+        for board in (by_key, by_click):
+            self.assertEqual((board.project, board.questions), ("demo", []))
+            self.assertIsNone(board.question)
+
     def test_a_rewording_shows_without_moving(self):
         self.add(title="Old")
         board = self.board()
@@ -286,6 +302,23 @@ class BoardTest(DatabaseTest):
         board.press("enter")
         self.assertEqual(self.store.get("demo", 2)["answer"]["body"], "Go with a.\nbut why?")
         self.assertEqual(self.store.get("demo", 1)["status"], "open")
+
+    def test_a_paste_elsewhere_names_the_keys_that_start_a_note(self):
+        self.add()
+        board = self.board()
+        board.paste("Go with a.")
+        hint = board.message
+        # There is no key for a note: picking an option starts one. e picks option (e),
+        # which this question doesn't have, so a hint naming e for a note sends nowhere.
+        board.press("e")
+        self.assertEqual(board.mode, "normal")
+        self.assertEqual(board.message, ("Option (e) does not exist", "error"))
+        self.assertEqual(
+            hint, ("Pick an option (its letter) or press r for a follow-up, then paste.", "error")
+        )
+        board.press("a")
+        board.paste("Go with a.")
+        self.assertEqual((board.mode, board.typed), ("note", "Go with a."))
 
     def test_an_empty_follow_up_is_refused_with_the_stores_words(self):
         self.add()
@@ -632,6 +665,20 @@ class SidebarTest(BoardTest):
         self.keys(board, "enter", "x", "enter")
         self.assertEqual(self.store.get("demo", 2)["status"], "archived")
         self.assertEqual((board.focus, board.number), ("questions", 1))
+
+    def test_tab_does_nothing_with_the_question_open(self):
+        self.add(title="One")
+        # Outside tmux the question opens over the list; the popup shows only it.
+        opened = self.sidebar()
+        opened.press("enter")
+        popup = Board(self.board_store, "demo", question=1)
+        for board in (opened, popup):
+            for key in ("tab", "btab"):
+                board.press(key)
+                # The sidebar has no Projects panel: Tab once moved there and the next
+                # draw failed with a KeyError.
+                self.screen(board)
+                self.assertEqual(board.focus, "detail")
 
     def test_answering_an_open_question_goes_back_to_the_list(self):
         self.add(title="One")
@@ -1046,6 +1093,19 @@ class ViewTest(DatabaseTest):
         canvas.put(0, 0, "数据库表")
         self.assertEqual(canvas.text(), "数据库")
 
+    def test_joined_emoji_and_accents_fill_the_cells_a_terminal_gives_them(self):
+        coder = "\U0001f469\u200d\U0001f4bb"
+        canvas = TextCanvas(2, 6)
+        canvas.put(0, 0, coder + "ab")
+        # A joined emoji takes two cells, as wrap and clip count it, so the text after it
+        # stays where the terminal shows it.
+        self.assertEqual(canvas.cells[0][:4], [coder, "", "a", "b"])
+        # An accent written as a combining mark stays with its letter, even in the last
+        # column, where it once wrote past the end of the line.
+        canvas.put(1, 0, "cafe\u0301 o\u0301")
+        self.assertEqual(canvas.text().split("\n")[1], "cafe\u0301 o\u0301")
+        self.assertEqual(canvas.cut([(1, 0, 4)]), "cafe\u0301")
+
 
 @unittest.skipUnless(curses is not None, "needs curses")
 class KeyNameTest(unittest.TestCase):
@@ -1233,6 +1293,23 @@ class PopupTest(BoardTest):
         # Some curses hand a click's release over before its press: only the drag copies.
         copy.assert_called_once_with("need to pick one.")
         self.assertEqual(board.selection, ((y, 4), (y, 40)))
+
+    @unittest.skipUnless(curses is not None, "needs curses")
+    def test_a_drag_copies_joined_emoji_whole(self):
+        from tempo.tui import screen
+
+        coder = "\U0001f469‍\U0001f4bb"
+        family = "\U0001f468‍\U0001f469‍\U0001f467"
+        title = "Ship the %s dev build to the team today or wait %s" % (coder, family)
+        self.add(title=title, context="Short.")
+        board = Board(self.board_store, "demo", question=1)
+        # At this width the title ends at the box's right edge, where counting each part
+        # of an emoji as its own character once wrote past the end of the line.
+        draw(board, TextCanvas(24, 53))
+        with mock.patch.object(screen, "copy") as copy:
+            for event, x in (("press", 1), ("release", 60)):
+                screen._select(board, event, 2, x, (24, 53))
+        copy.assert_called_once_with(title)
 
     @unittest.skipUnless(curses is not None, "needs curses")
     def test_the_popup_runs_this_tempo_on_this_database(self):

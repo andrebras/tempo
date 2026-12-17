@@ -218,6 +218,13 @@ class ProjectStore(QuestionStore):
                 (self._next_number(old), new),
             )
             self.db.execute("UPDATE questions SET project = ? WHERE project = ?", (new, old))
+        # The weekly stale nudge goes with the project too, the later of the two, so a
+        # rename doesn't let a second nudge through in the same week.
+        self.db.execute(
+            "UPDATE projects SET stale_nudged_at = (SELECT MAX(stale_nudged_at) FROM projects"
+            " WHERE name IN (?, ?)) WHERE name = ?",
+            (old, new, new),
+        )
         self.db.execute("DELETE FROM projects WHERE name = ?", (old,))
         moved = self.db.execute(
             "UPDATE folders SET project = ? WHERE project = ?", (new, old)
@@ -256,7 +263,7 @@ class ProjectStore(QuestionStore):
                 row,
                 "context",
                 "claude",
-                "Moved from %s Q%d when %s joined %s." % (old, row["number"], old, new),
+                common.MOVE_NOTE % (old, row["number"], old, new),
             )
             moves.append({"from": row["number"], "to": number})
         self.db.execute(
