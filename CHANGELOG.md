@@ -4,6 +4,15 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- When the page and the hooks of several Claude sessions wrote to the page log at the same
+  moment, just as it passed 1 MB, the full log could be lost: one moved it to
+  `server.log.1`, and the next moved the new, nearly empty log over it. Only one of them
+  moves the log now, and the full log is kept in `server.log.1`.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
