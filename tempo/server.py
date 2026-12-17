@@ -109,7 +109,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
-        except ValueError:
+        except (ValueError, RecursionError):
+            # A body nested too deeply (thousands of "[") stops the JSON reader with a
+            # RecursionError: it is still a bad body, not an error in Tempo.
             self._json(400, {"error": "Invalid JSON"})
             return
         if not isinstance(body, dict):
