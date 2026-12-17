@@ -221,6 +221,19 @@ class ThreadTest(DatabaseTest):
             del entries[1:]
         self.assertEqual([entry["kind"] for entry in self.store.undelivered("demo")], ["dismiss"])
 
+    def test_a_dismissal_reopened_before_delivery_is_never_delivered(self):
+        self.add()
+        self.store.dismiss("demo", 1, "Never mind")
+        self.store.reopen("demo", 1)
+        self.assertEqual(self.store.undelivered("demo"), [])
+        self.assertEqual(self.store.take_undelivered("demo"), [])
+        # Dismissed again: only the new dismissal reaches Claude.
+        self.store.dismiss("demo", 1, "Really, never mind")
+        taken = self.store.take_undelivered("demo")
+        self.assertEqual(
+            [(e["kind"], e["body"]) for e in taken], [("dismiss", "Really, never mind")]
+        )
+
     def test_a_dismissal_typed_in_the_session_can_be_written_already_delivered(self):
         self.add()
         self.store.dismiss("demo", 1, delivered=True)

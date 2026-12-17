@@ -351,8 +351,11 @@ class Board:
         """The sidebar's own keys; False for a key it reads as the full view does. In the
         list, h and l switch project, Enter opens the question and g goes to the project's
         Claude session; the list only browses, so no other letter answers or writes there.
-        Once the question is open, h or Esc goes back to the list."""
+        Once the question is open, h or Esc goes back to the list, and Tab does nothing:
+        the sidebar has no other panel to move to."""
         if self.focus == "detail":
+            if key in ("tab", "btab"):
+                return True
             if key not in ("h", "left", "esc"):
                 return False
             self.focus = "questions"
