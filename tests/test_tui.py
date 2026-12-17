@@ -649,6 +649,20 @@ class SidebarTest(BoardTest):
         self.assertEqual(self.store.get("demo", 2)["status"], "archived")
         self.assertEqual((board.focus, board.number), ("questions", 1))
 
+    def test_tab_does_nothing_with_the_question_open(self):
+        self.add(title="One")
+        # Outside tmux the question opens over the list; the popup shows only it.
+        opened = self.sidebar()
+        opened.press("enter")
+        popup = Board(self.board_store, "demo", question=1)
+        for board in (opened, popup):
+            for key in ("tab", "btab"):
+                board.press(key)
+                # The sidebar has no Projects panel: Tab once moved there and the next
+                # draw failed with a KeyError.
+                self.screen(board)
+                self.assertEqual(board.focus, "detail")
+
     def test_answering_an_open_question_goes_back_to_the_list(self):
         self.add(title="One")
         self.add(title="Two")
@@ -1062,6 +1076,19 @@ class ViewTest(DatabaseTest):
         canvas.put(0, 0, "数据库表")
         self.assertEqual(canvas.text(), "数据库")
 
+    def test_joined_emoji_and_accents_fill_the_cells_a_terminal_gives_them(self):
+        coder = "\U0001f469\u200d\U0001f4bb"
+        canvas = TextCanvas(2, 6)
+        canvas.put(0, 0, coder + "ab")
+        # A joined emoji takes two cells, as wrap and clip count it, so the text after it
+        # stays where the terminal shows it.
+        self.assertEqual(canvas.cells[0][:4], [coder, "", "a", "b"])
+        # An accent written as a combining mark stays with its letter, even in the last
+        # column, where it once wrote past the end of the line.
+        canvas.put(1, 0, "cafe\u0301 o\u0301")
+        self.assertEqual(canvas.text().split("\n")[1], "cafe\u0301 o\u0301")
+        self.assertEqual(canvas.cut([(1, 0, 4)]), "cafe\u0301")
+
 
 @unittest.skipUnless(curses is not None, "needs curses")
 class KeyNameTest(unittest.TestCase):
@@ -1249,6 +1276,23 @@ class PopupTest(BoardTest):
         # Some curses hand a click's release over before its press: only the drag copies.
         copy.assert_called_once_with("need to pick one.")
         self.assertEqual(board.selection, ((y, 4), (y, 40)))
+
+    @unittest.skipUnless(curses is not None, "needs curses")
+    def test_a_drag_copies_joined_emoji_whole(self):
+        from tempo.tui import screen
+
+        coder = "\U0001f469‍\U0001f4bb"
+        family = "\U0001f468‍\U0001f469‍\U0001f467"
+        title = "Ship the %s dev build to the team today or wait %s" % (coder, family)
+        self.add(title=title, context="Short.")
+        board = Board(self.board_store, "demo", question=1)
+        # At this width the title ends at the box's right edge, where counting each part
+        # of an emoji as its own character once wrote past the end of the line.
+        draw(board, TextCanvas(24, 53))
+        with mock.patch.object(screen, "copy") as copy:
+            for event, x in (("press", 1), ("release", 60)):
+                screen._select(board, event, 2, x, (24, 53))
+        copy.assert_called_once_with(title)
 
     @unittest.skipUnless(curses is not None, "needs curses")
     def test_the_popup_runs_this_tempo_on_this_database(self):
