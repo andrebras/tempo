@@ -40,7 +40,9 @@ Commands for you:
 | `tempo serve` | Run the page. `--background` runs it in the background; `--port` picks another port |
 
 `add`, `show`, `list` and `stale` take `--json` for scripts. Most commands take `--project NAME` to act
-on another project than the current folder's. `tempo hook <event>` and `tempo slash <name>`
+on another project than the current folder's. Inside a Claude session, the current folder is the
+one the session started in, even after Claude runs `cd` into another project, so a question is
+filed where the session's hooks look for its answer. `tempo hook <event>` and `tempo slash <name>`
 are run by the hooks and slash commands; they are not for direct use.
 
 ## Slash commands
@@ -324,7 +326,7 @@ Then point Claude Code at it in `~/.claude/settings.json`:
 | --- | --- | --- |
 | Database | `~/.claude/tempo/questions.db` (or `~/.claude/open-questions/questions.db` on older installs) | `TEMPO_DB` |
 | Port | `2204` | `TEMPO_PORT` |
-| Project | The project of the current git repository's folder (worktrees count as the same folder) | `TEMPO_PROJECT`, or `--project` on a command |
+| Project | The project of the current git repository's folder (worktrees count as the same folder); in a Claude session, of the folder the session started in | `TEMPO_PROJECT`, or `--project` on a command |
 | Hooks stay quiet | Off | `TEMPO_IN_THREAD=1`: the hooks do nothing, for tools that run Claude sessions on your behalf |
 | Colours in `tempo tui` | On | `NO_COLOR`, set to anything, turns them off |
 | Google Chrome, for the page tests and `bin/media` | Found in the usual places | `CHROME`, the browser's path |
