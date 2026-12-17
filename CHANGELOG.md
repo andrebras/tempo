@@ -4,6 +4,14 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Rewording a question with new options but no new recommendation kept the recommended
+  letter, which could then point at a different option. The recommendation now stays on
+  the option with the same text, at its new letter, and is dropped if that option is gone.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
