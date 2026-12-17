@@ -633,6 +633,20 @@ class SidebarTest(BoardTest):
         self.assertEqual(self.store.get("demo", 2)["status"], "archived")
         self.assertEqual((board.focus, board.number), ("questions", 1))
 
+    def test_tab_does_nothing_with_the_question_open(self):
+        self.add(title="One")
+        # Outside tmux the question opens over the list; the popup shows only it.
+        opened = self.sidebar()
+        opened.press("enter")
+        popup = Board(self.board_store, "demo", question=1)
+        for board in (opened, popup):
+            for key in ("tab", "btab"):
+                board.press(key)
+                # The sidebar has no Projects panel: Tab once moved there and the next
+                # draw failed with a KeyError.
+                self.screen(board)
+                self.assertEqual(board.focus, "detail")
+
     def test_answering_an_open_question_goes_back_to_the_list(self):
         self.add(title="One")
         self.add(title="Two")
