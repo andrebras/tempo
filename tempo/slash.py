@@ -8,6 +8,8 @@ as typed, so a line that is exactly the heredoc's end marker would end them earl
 marker is one nobody types by chance. What this prints becomes the skill's text, so
 Claude sees what was recorded. Answers, follow-ups and dismissals are written already
 delivered: the output hands them to Claude, and the hooks must not hand them over again.
+Except when another session asked the question and still runs: they are left for that
+session's hooks, and the output says so (see _delivered_here).
 On an error (an unknown question or option) nothing is written, and the output says so
 and why, for Claude to pass on.
 
@@ -83,12 +85,14 @@ def slash_answer(store: Store, project: str, typed: str) -> str:
 
     number, rest = split_number(typed)
     letter, note = split_answer(store.get(project, number), rest)
-    question = store.answer(project, number, letter, note, delivered=True)
-    return "Recorded your answer to %s in %s (%s): %s\n\n%s" % (
+    here = _delivered_here(store, project, number)
+    question = store.answer(project, number, letter, note, delivered=here)
+    return "Recorded your answer to %s in %s (%s): %s%s\n\n%s" % (
         cli.answered_label(question),
         project,
         question["title"],
         cli._describe_answer(question, question["answer"]),
+        _passed_on(here),
         _shown(question),
     )
 
@@ -108,12 +112,14 @@ def slash_dive(store: Store, project: str, typed: str) -> str:
             option["text"],
             glued.group(2).strip() or DEFAULT_FOLLOW_UP,
         )
-    question = store.follow_up(project, number, body or DEFAULT_FOLLOW_UP, delivered=True)
-    return "Recorded your follow-up on %s in %s (%s): %s\n\n%s" % (
+    here = _delivered_here(store, project, number)
+    question = store.follow_up(project, number, body or DEFAULT_FOLLOW_UP, delivered=here)
+    return "Recorded your follow-up on %s in %s (%s): %s%s\n\n%s" % (
         question["label"],
         project,
         question["title"],
         question["entries"][-1]["body"],
+        _passed_on(here),
         _shown(question),
     )
 
@@ -121,13 +127,15 @@ def slash_dive(store: Store, project: str, typed: str) -> str:
 def slash_dismiss(store: Store, project: str, typed: str) -> str:
 
     number, rest = split_number(typed)
-    question = store.dismiss(project, number, rest.strip(), delivered=True)
+    here = _delivered_here(store, project, number)
+    question = store.dismiss(project, number, rest.strip(), delivered=here)
     note = question["dismissed"]["body"]
-    return "Dismissed %s in %s (%s)%s\n\n%s" % (
+    return "Dismissed %s in %s (%s)%s%s\n\n%s" % (
         question["label"],
         project,
         question["title"],
         ". Note: %s" % note if note else ".",
+        _passed_on(here),
         _shown(question),
     )
 
@@ -139,6 +147,23 @@ def slash_tidy(store: Store, project: str, typed: str) -> str:
     questions = store.stale(project)
     text = cli.describe_stale(project, questions)
     return "%s\n\n%s" % (text, cli.STALE_STEPS) if questions else text
+
+
+def _delivered_here(store: Store, project: str, number: int) -> bool:
+    """Whether what the user types about the question is handed over by this command's
+    output alone: unless another session that still runs asked the question. That
+    session's hooks then pass it on, as for an answer given on the page."""
+    from tempo import cli
+
+    session, pid = cli.claude_session(), cli.claude_pid()
+    return not store.asked_elsewhere(project, number, session, cli.claude_running, pid)
+
+
+def _passed_on(here: bool) -> str:
+    """The line that tells Claude another session asked the question and is told too."""
+    if here:
+        return ""
+    return "\nAnother session asked this question and still runs: Tempo passes it on there."
 
 
 def _shown(question: Question) -> str:
