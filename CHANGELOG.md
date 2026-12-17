@@ -52,6 +52,11 @@ All notable changes to Tempo are listed here. The format follows
   moment, just as it passed 1 MB, the full log could be lost: one moved it to
   `server.log.1`, and the next moved the new, nearly empty log over it. Only one of them
   moves the log now, and the full log is kept in `server.log.1`.
+- An answer, follow-up or dismissal typed with `/tempo:answer`, `/tempo:dive` or
+  `/tempo:dismiss` in one Claude session never reached the session that asked the question,
+  even while that session still ran. It now goes to the asking session too, and the session
+  where you typed it says so. When that session asked the question itself, or the asking
+  session has ended, nothing changes: the session where you typed it handles it.
 
 ### Security
 

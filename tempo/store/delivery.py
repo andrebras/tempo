@@ -138,6 +138,24 @@ class DeliveryStore(StoreBase):
         entries = [dict(_entry_dict(row), **_where(row)) for row in rows]
         return _for_session(entries, session, running, pid)
 
+    def asked_elsewhere(
+        self,
+        project: str,
+        number: int,
+        session: str | None,
+        running: Running | None,
+        pid: int | None = None,
+    ) -> bool:
+        """Whether the question was asked by another session than this one (session,
+        process pid) that still runs, so its news is that session's (see owned_elsewhere)."""
+        row = self.db.execute(
+            "SELECT session, session_pid FROM questions WHERE project = ? AND number = ?",
+            (project, number),
+        ).fetchone()
+        if row is None:
+            return False
+        return owned_elsewhere(row["session"], row["session_pid"], session, running, pid)
+
     def _mark_dismissals_delivered(self, dismissal_ids: Ids) -> None:
         if not dismissal_ids:
             return
@@ -183,12 +201,28 @@ def _for_session(
 
     def elsewhere(entry: Entry) -> bool:
         owner, owner_pid = entry.pop("owner"), entry.pop("owner_pid")
-        if not session or not owner or owner == session or owner_pid is None:
-            return False
-        if owner_pid == pid or running is None:
-            return False
-        if owner_pid not in checked:
-            checked[owner_pid] = running(owner_pid)
-        return checked[owner_pid]
+        return owned_elsewhere(owner, owner_pid, session, running, pid, checked)
 
     return [entry for entry in entries if not elsewhere(entry)]
+
+
+def owned_elsewhere(
+    owner: str | None,
+    owner_pid: int | None,
+    session: str | None,
+    running: Running | None,
+    pid: int | None = None,
+    checked: dict[int, bool] | None = None,
+) -> bool:
+    """Whether a question owned by the session owner, whose process is owner_pid, belongs
+    to another session than this one (session, process pid) that still runs, so its news
+    is that session's and not this one's (see the module's note). checked remembers each
+    owner process already checked."""
+    if not session or not owner or owner == session or owner_pid is None:
+        return False
+    if owner_pid == pid or running is None:
+        return False
+    checked = {} if checked is None else checked
+    if owner_pid not in checked:
+        checked[owner_pid] = running(owner_pid)
+    return checked[owner_pid]
