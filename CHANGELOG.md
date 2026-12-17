@@ -22,6 +22,9 @@ All notable changes to Tempo are listed here. The format follows
 - Renaming a project, or merging it into another, forgot when its stale questions were
   last named, so the next session could name them again in the same week. The project
   now keeps the later of the two times.
+- The page's server answered a request whose body was nested thousands of levels deep
+  (such as 50,000 "[" in a row) with a server error, and wrote a long error trace to its
+  log. It now refuses such a body as invalid JSON, like any other unreadable body.
 
 ## [0.17.2] - 2026-12-15
 
