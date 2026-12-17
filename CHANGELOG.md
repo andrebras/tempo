@@ -25,6 +25,9 @@ All notable changes to Tempo are listed here. The format follows
 - The page's server answered a request whose body was nested thousands of levels deep
   (such as 50,000 "[" in a row) with a server error, and wrote a long error trace to its
   log. It now refuses such a body as invalid JSON, like any other unreadable body.
+- In `tempo tui`, moving to another question or clicking one just after the project was
+  renamed or merged elsewhere (on the page, or in another `tempo tui`) closed the screen
+  with an error. The screen now reloads and shows the project as it is.
 
 ## [0.17.2] - 2026-12-15
 
