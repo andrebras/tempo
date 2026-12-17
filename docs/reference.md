@@ -17,7 +17,7 @@ Commands for Claude:
 | `tempo withdraw <n> --note "…"` | Close an open question that no longer matters, saying why. It moves to Archived, marked withdrawn with the reason; the user can reopen it |
 | `tempo stale` | List the stale questions: open ones with no news for 14 days or more, the oldest first (see [Stale questions](#stale-questions)). `--json` for scripts |
 | `tempo checked <n>` | Mark an open question checked and still valid, so it isn't stale again for 14 days. It doesn't count as news |
-| `tempo reword <n> --note "…"` | Save a new version of a question; reopens it if it was answered |
+| `tempo reword <n> --note "…"` | Save a new version of a question; reopens it if it was answered. `--option` replaces all options; without `--recommended`, the recommendation stays on the option with the same text, at its new letter, and is dropped if no option has that text any more |
 | `tempo goal <n> "…"` | Set a question's goal (`""` removes it). `--start-here "…"`, `--no-start-here` |
 | `tempo archive` | Archive the answered questions now (they also archive by themselves 7 days after their latest answer) |
 | `tempo set-next <n>` | Continue numbering from an older list |

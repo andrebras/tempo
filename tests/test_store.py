@@ -124,9 +124,22 @@ class ThreadTest(DatabaseTest):
         self.assertEqual(question["entries"][-1]["kind"], "reword")
 
     def test_reword_drops_a_recommendation_whose_option_is_gone(self):
-        self.add(options=["Left", "Right", "Back"], recommended="c")
-        question = self.store.reword("demo", 1, "Fewer options", options=["Up", "Down"])
+        # Letter (a) still exists, but "Left" is gone, so the recommendation goes with it.
+        self.add(options=["Left", "Right", "Back"], recommended="a")
+        question = self.store.reword("demo", 1, "Other options", options=["Up", "Down"])
         self.assertIsNone(question["recommended"])
+
+    def test_reword_keeps_the_recommendation_on_its_option_at_a_new_letter(self):
+        self.add(options=["Postgres", "MySQL"], recommended="b")
+        options = ["SQLite", "Redis", "MySQL"]
+        question = self.store.reword("demo", 1, "More options", options=options)
+        self.assertEqual(question["recommended"], "c")
+
+    def test_reword_with_recommended_names_the_letter_itself(self):
+        self.add(options=["Postgres", "MySQL"], recommended="b")
+        options = ["SQLite", "Redis", "MySQL"]
+        question = self.store.reword("demo", 1, "More options", options=options, recommended="a")
+        self.assertEqual(question["recommended"], "a")
 
     def test_answer_by_option_records_the_version_seen(self):
         self.add()

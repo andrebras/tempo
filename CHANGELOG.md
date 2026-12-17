@@ -45,6 +45,9 @@ All notable changes to Tempo are listed here. The format follows
   and `/tempo:answer 12b` take such a code, and the README says answering "12b" works.
   `tempo answer` now takes a code, and the letter after it can be left out. Given both,
   as in `tempo answer 12b a`, they must name the same option, or nothing is recorded.
+- Rewording a question with new options but no new recommendation kept the recommended
+  letter, which could then point at a different option. The recommendation now stays on
+  the option with the same text, at its new letter, and is dropped if that option is gone.
 
 ### Security
 
