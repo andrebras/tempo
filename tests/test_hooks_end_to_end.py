@@ -14,6 +14,7 @@ from tests import TEST_PORT
 
 TEMPO = os.path.join(CODE_ROOT, "bin", "tempo")
 SESSION = "5f0c9a1e-3b7d-4c2a-9e61-0d8f2b4a7c35"
+OTHER = "0d3e7c2a-9b1f-4e5d-8a6c-7f2b1e9d4c83"
 
 
 class HooksEndToEndTest(unittest.TestCase):
@@ -55,12 +56,14 @@ class HooksEndToEndTest(unittest.TestCase):
         with open(self.transcript, "w", encoding="utf-8") as file:
             file.writelines(json.dumps(line) + "\n" for line in lines)
 
-    def tempo(self, *args, payload=None, cwd=None, env=None):
+    def tempo(self, *args, payload=None, typed=None, cwd=None, env=None):
+        if typed is None:
+            typed = json.dumps(payload) if payload is not None else ""
         result = subprocess.run(
             ["sh", TEMPO, *args],
             cwd=cwd or self.cwd,
             env=dict(self.env, **(env or {})),
-            input=json.dumps(payload) if payload is not None else "",
+            input=typed,
             capture_output=True,
             text=True,
             timeout=30,
@@ -136,25 +139,69 @@ class HooksEndToEndTest(unittest.TestCase):
         self.assertEqual(self.prompt(), "")
         self.assertEqual(self.stop(), "")
 
-    def test_an_answer_goes_to_the_session_that_asked_while_it_runs(self):
-        # A stand-in for the asking session's Claude process: a program named claude.
+    def claude(self):
+        """A stand-in for a session's Claude process: a program named claude."""
         claude = os.path.join(os.path.dirname(self.db), "claude")
-        os.symlink("/bin/sleep", claude)
+        if not os.path.exists(claude):
+            os.symlink("/bin/sleep", claude)
         process = subprocess.Popen([claude, "30"])
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
+        return process
+
+    def test_an_answer_goes_to_the_session_that_asked_while_it_runs(self):
+        process = self.claude()
         self.env.update(CLAUDE_CODE_SESSION_ID=SESSION, CLAUDE_PID=str(process.pid))
         self.ask_and_answer()
         del self.env["CLAUDE_CODE_SESSION_ID"], self.env["CLAUDE_PID"]
-        other = "0d3e7c2a-9b1f-4e5d-8a6c-7f2b1e9d4c83"
-        self.assertEqual(self.stop(session=other), "")
+        self.assertEqual(self.stop(session=OTHER), "")
         self.assertIn("shop Q1 (Which DB?) answered (b) SQLite", self.stop())
         # Once that session ends, its news goes to any session of the project.
         with Store(connect(self.db)) as store:
             store.follow_up("shop", 1, "Why?")
         process.kill()
         process.wait()
-        self.assertIn("asks for more: Why?", self.stop(session=other))
+        self.assertIn("asks for more: Why?", self.stop(session=OTHER))
+
+    def slash_in_another_session(self, command, typed, asker_ended=False):
+        """The session SESSION adds Q1; the user then types /tempo:<command> in the
+        session OTHER, while SESSION still runs or once it ended. Returns the output."""
+        asker = self.claude()
+        self.env.update(CLAUDE_CODE_SESSION_ID=SESSION, CLAUDE_PID=str(asker.pid))
+        self.tempo(
+            "add", "--title", "Which DB?", "--context", "C", "--option", "Postgres",
+            "--option", "SQLite",
+        )  # fmt: skip
+        if asker_ended:
+            asker.kill()
+            asker.wait()
+        self.env.update(CLAUDE_CODE_SESSION_ID=OTHER, CLAUDE_PID=str(self.claude().pid))
+        out = self.tempo("slash", command, "--cwd", self.cwd, typed=typed)
+        del self.env["CLAUDE_CODE_SESSION_ID"], self.env["CLAUDE_PID"]
+        return out
+
+    def test_a_slash_answer_in_another_session_reaches_the_session_that_asked(self):
+        out = self.slash_in_another_session("answer", "1 b Smaller")
+        self.assertIn("Recorded your answer to Q1 in shop (Which DB?): (b) SQLite", out)
+        self.assertIn("Another session asked this question and still runs", out)
+        self.assertEqual(self.stop(session=OTHER), "")
+        self.assertIn("shop Q1 (Which DB?) answered (b) SQLite / Note: Smaller", self.stop())
+        self.assertEqual(self.stop(), "")
+
+    def test_a_slash_follow_up_or_dismissal_in_another_session_reaches_the_asker(self):
+        self.slash_in_another_session("dive", "1 Why SQLite?")
+        self.assertIn("asks for more: Why SQLite?", self.stop())
+        self.env.update(CLAUDE_CODE_SESSION_ID=OTHER, CLAUDE_PID=str(self.claude().pid))
+        self.tempo("slash", "dismiss", "--cwd", self.cwd, typed="1 Not needed")
+        del self.env["CLAUDE_CODE_SESSION_ID"], self.env["CLAUDE_PID"]
+        self.assertEqual(self.stop(session=OTHER), "")
+        self.assertIn("Not needed", self.stop())
+
+    def test_a_slash_answer_stays_where_typed_once_the_asker_ended(self):
+        out = self.slash_in_another_session("answer", "1 b", asker_ended=True)
+        self.assertNotIn("Another session", out)
+        self.assertEqual(self.stop(session=OTHER), "")
+        self.assertEqual(self.stop(), "")
 
     def test_a_question_asked_after_a_cd_goes_to_the_session_that_asked(self):
         # Claude Code gives hooks the folder the session started in, but not Bash

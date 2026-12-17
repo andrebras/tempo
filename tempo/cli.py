@@ -48,7 +48,14 @@ INSTALLED_PLUGINS = "~/.claude/plugins/installed_plugins.json"
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    # Older Pythons, such as 3.9, parse `tempo answer 12 --note x b` with no letter, since
+    # it is optional, and leave b over: it is still the letter.
+    late = len(extra) == 1 and not extra[0].startswith("-")
+    if late and getattr(args, "command", None) == "answer" and args.letter is None:
+        args.letter = extra.pop()
+    if extra:
+        parser.error("unrecognized arguments: %s" % " ".join(extra))
     if not getattr(args, "command", None):
         parser.print_help()
         return 1
@@ -225,8 +232,14 @@ def _user_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]
     answer = commands.add_parser(
         "answer", help="Answer a question with an option, as the page does"
     )
-    answer.add_argument("number", type=_number)
-    answer.add_argument("letter", help="The option's letter, such as b, or its text, such as yes")
+    answer.add_argument(
+        "number", type=_answer_code, help="A number such as 12 or Q12, or a code such as 12b"
+    )
+    answer.add_argument(
+        "letter",
+        nargs="?",
+        help="The option's letter, such as b, or its text, such as yes; not needed after a code",
+    )
     answer.add_argument("--note", default="", help="A note to go with the answer")
     answer.add_argument(
         "--version",
@@ -577,8 +590,17 @@ def _stop_waiting(signum: int, frame: object) -> None:
 
 def run_answer(args: argparse.Namespace) -> None:
     store, project = _store(), _project(args.project)
-    letter = slash.option_letter(store.get(project, args.number), args.letter)
-    question = store.answer(project, args.number, letter, args.note, version=args.version)
+    number, coded = args.number
+    asked = store.get(project, number)
+    letter = slash.option_letter(asked, args.letter) if args.letter else coded
+    if not letter:
+        raise QuestionError("Give the option's letter, such as %sa" % asked["label"])
+    if coded and letter != coded:
+        raise QuestionError(
+            "%s%s names option (%s), but option (%s) was given too"
+            % (asked["label"], coded, coded, letter)
+        )
+    question = store.answer(project, number, letter, args.note, version=args.version)
     print(
         "Answered %s: %s"
         % (answered_label(question), _describe_answer(question, question["answer"]))
@@ -2345,6 +2367,17 @@ def _number(value: str) -> int:
 def _code(value: str) -> int:
     """The question number in a short code such as "12b", the way the user names an answer."""
     return _number(value.rstrip(string.ascii_letters) or value)
+
+
+def _answer_code(value: str) -> tuple[int, str]:
+    """The question number and the option letter, if any, in what `tempo answer` was given:
+    12, Q12, 12b or Q12B. The letter comes back in lower case, or empty."""
+    match = re.fullmatch(r"q?(\d+)([a-z]?)", value.strip(), re.IGNORECASE)
+    if not match:
+        raise argparse.ArgumentTypeError(
+            "%r: use a number such as 12, or a code such as 12b" % value
+        )
+    return int(match.group(1)), match.group(2).lower()
 
 
 def _port() -> int:

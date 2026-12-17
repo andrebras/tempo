@@ -28,6 +28,14 @@ Ids = list[int]
 Moves = list[dict[str, int]]
 
 
+# The note a join writes in each moved question's thread, as Claude's context entry: the
+# entries table has no kind for it, and a new kind would break an older Tempo still running
+# on the database. It is not Claude's reply to anything, so the check for unanswered
+# follow-ups skips entries that match MOVE_NOTE_LIKE (the same text as an SQL LIKE pattern).
+MOVE_NOTE = "Moved from %s Q%d when %s joined %s."
+MOVE_NOTE_LIKE = MOVE_NOTE.replace("%s", "%").replace("%d", "%")
+
+
 class QuestionError(ValueError):
     """Raised when a request breaks the question format or rules."""
 

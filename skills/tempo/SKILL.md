@@ -132,7 +132,8 @@ question: that opens it again for a new answer.
 The user wants to understand the question better before answering. Answer it in the
 question itself: `tempo reword <number> --note "Why it changed" --context "…"` (plus
 `--title`, `--option` and `--recommended` when those change; passing `--option` replaces all
-options, so pass `--recommended` again). The context box at the top is what the user reads;
+options, and the recommendation follows its option's text to its new letter, or is dropped
+if that text is gone, so pass `--recommended` only to change it). The context box at the top is what the user reads;
 old versions stay in the thread. `tempo reword` also takes `--goal`, `--start-here` and
 `--no-start-here`.
 
