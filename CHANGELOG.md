@@ -11,6 +11,9 @@ All notable changes to Tempo are listed here. The format follows
 - In the sidebar's popup, and in the sidebar outside tmux with a question open, pressing
   Tab or Shift-Tab closed the screen with an error. Both keys now do nothing there, since
   the sidebar has no other panel to move to.
+- A question dismissed and then reopened before Claude had heard of the dismissal still
+  reached Claude as dismissed, so Claude dropped a question that was open again. A
+  dismissal that has been reopened is no longer passed on.
 
 ## [0.17.2] - 2026-12-15
 

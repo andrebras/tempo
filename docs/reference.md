@@ -149,7 +149,7 @@ Claude as the reason. The question moves to Archived, and the page moves on to t
 question. In Archived, a dismissed question is marked "Dismissed", and one Claude closed with
 `tempo withdraw` is marked "Withdrawn by Claude"; the question shows your note or Claude's
 reason, and its thread shows when it was dismissed and reopened. **Reopen to answer** opens it
-again.
+again. If you reopen it before Claude has heard of the dismissal, Claude is never told about it.
 
 ## Stale questions
 
