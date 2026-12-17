@@ -14,6 +14,11 @@ All notable changes to Tempo are listed here. The format follows
 - A question dismissed and then reopened before Claude had heard of the dismissal still
   reached Claude as dismissed, so Claude dropped a question that was open again. A
   dismissal that has been reopened is no longer passed on.
+- Dragging over a question's text in the sidebar's popup could close the popup with an
+  error when the text held a joined emoji (such as 👩‍💻) or a letter with a separate accent
+  mark near the right edge. Even without the error, the copied text split joined emoji,
+  dropped letters under their accents and shifted the rest of the line. The copy now
+  matches what the screen shows.
 
 ## [0.17.2] - 2026-12-15
 
