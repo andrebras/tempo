@@ -4,6 +4,16 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- An answer, follow-up or dismissal typed with `/tempo:answer`, `/tempo:dive` or
+  `/tempo:dismiss` in one Claude session never reached the session that asked the question,
+  even while that session still ran. It now goes to the asking session too, and the session
+  where you typed it says so. When that session asked the question itself, or the asking
+  session has ended, nothing changes: the session where you typed it handles it.
+
 ## [0.17.2] - 2026-12-15
 
 ### Fixed
