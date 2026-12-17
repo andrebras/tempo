@@ -385,7 +385,7 @@ PRIORITY_GONE = (
 
 WAIT_ALL_GONE = (
     "tempo: wait --all-projects is no longer used, because it took news meant for other"
-    " sessions. This waits for this folder's project only."
+    " sessions. This waits for this session's project only."
 )
 
 
@@ -1331,6 +1331,8 @@ def run_hook(args: argparse.Namespace) -> int:
     except Exception as error:
         page = ", page not started"
         print("tempo: the page did not start: %s" % error, file=sys.stderr)
+    if args.event == "session-start" and session:
+        record_session(session, cwd)
     project = "-"
     note = restart_note(payload.get("session_id"))
     try:
@@ -1358,6 +1360,30 @@ def run_hook(args: argparse.Namespace) -> int:
             json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}})
         )
     return 0
+
+
+def record_session(session: str, cwd: str) -> None:
+    """Remember the folder a session started in (see session_folder). A failure is only
+    reported, so the session's note still goes out."""
+    try:
+        with Store(connect()) as store:
+            store.see_session(session, claude_pid(), cwd, alive=_alive)
+    except Exception as error:
+        print("tempo: session folder not recorded: %s" % error, file=sys.stderr)
+
+
+def session_folder() -> str | None:
+    """The folder the Claude session running this command started in, as its SessionStart
+    hook recorded it, or None outside a session or with no record. Claude Code tells Bash
+    commands the session's id and process, but not that folder, and their own folder
+    follows each `cd`: without this, a question asked after a `cd` into another project
+    would be filed there, and the asking session would never get its answer."""
+    session, pid = claude_session(), claude_pid()
+    if not session and pid is None:
+        return None
+    with Store(connect()) as store:
+        path = store.session_path(session, pid)
+    return path if path and os.path.isdir(path) else None
 
 
 # How long a wait started by a hook runs at most, in seconds: a minute less than its
@@ -2245,11 +2271,15 @@ def _tempo_pid(port: int) -> int | None:
 def project_folder(payload: dict[str, Any] | None = None) -> str:
     """The folder whose project a session is in: the one Claude Code started it in
     (CLAUDE_PROJECT_DIR, which Claude Code sets for hooks), else the hook input's cwd,
-    else this process's. The cwd follows each `cd` Claude runs, so a session that `cd`s
-    into another project would otherwise take that project's answers."""
+    else the one the session's start recorded (session_folder), else this process's. The
+    cwd follows each `cd` Claude runs, so a session that `cd`s into another project would
+    otherwise take that project's answers."""
     cwd = (payload or {}).get("cwd")
     return (
-        os.environ.get("CLAUDE_PROJECT_DIR") or (cwd if isinstance(cwd, str) else "") or os.getcwd()
+        os.environ.get("CLAUDE_PROJECT_DIR")
+        or (cwd if isinstance(cwd, str) else "")
+        or session_folder()
+        or os.getcwd()
     )
 
 
@@ -2325,7 +2355,9 @@ def folder_name(path: str) -> str:
 
 
 def _project(value: str | None, record: bool = False) -> str:
-    return value or setting("PROJECT") or project_name(os.getcwd(), record)
+    """The project a command works on: the one named, else TEMPO_PROJECT, else that of the
+    folder the Claude session started in (session_folder), else that of this folder."""
+    return value or setting("PROJECT") or project_name(session_folder() or os.getcwd(), record)
 
 
 def _number(value: str) -> int:

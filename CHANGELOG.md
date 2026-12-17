@@ -57,6 +57,12 @@ All notable changes to Tempo are listed here. The format follows
   even while that session still ran. It now goes to the asking session too, and the session
   where you typed it says so. When that session asked the question itself, or the asking
   session has ended, nothing changes: the session where you typed it handles it.
+- A question asked after Claude moved into another project's folder (with `cd`) was filed
+  under that other project, so its answer never reached the session that asked: it waited
+  until a session in the other project picked it up. Tempo now remembers the folder each
+  session started in, and `tempo add`, `tempo inbox` and `tempo wait`, like the other
+  commands, use that folder's project inside a session. `--project` and `TEMPO_PROJECT`
+  still choose another project.
 
 ### Security
 

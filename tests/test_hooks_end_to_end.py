@@ -56,13 +56,13 @@ class HooksEndToEndTest(unittest.TestCase):
         with open(self.transcript, "w", encoding="utf-8") as file:
             file.writelines(json.dumps(line) + "\n" for line in lines)
 
-    def tempo(self, *args, payload=None, typed=None):
+    def tempo(self, *args, payload=None, typed=None, cwd=None, env=None):
         if typed is None:
             typed = json.dumps(payload) if payload is not None else ""
         result = subprocess.run(
             ["sh", TEMPO, *args],
-            cwd=self.cwd,
-            env=self.env,
+            cwd=cwd or self.cwd,
+            env=dict(self.env, **(env or {})),
             input=typed,
             capture_output=True,
             text=True,
@@ -86,6 +86,20 @@ class HooksEndToEndTest(unittest.TestCase):
             },
         )
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def start(self):
+        """Run the SessionStart hook as Claude Code does, in the session's folder."""
+        self.tempo(
+            "hook",
+            "session-start",
+            payload={
+                "session_id": SESSION,
+                "transcript_path": self.transcript,
+                "cwd": self.cwd,
+                "hook_event_name": "SessionStart",
+                "source": "startup",
+            },
+        )
 
     def stop(self, active=False, session=SESSION):
         """Why the Stop hook sends Claude back, or ""."""
@@ -188,6 +202,25 @@ class HooksEndToEndTest(unittest.TestCase):
         self.assertNotIn("Another session", out)
         self.assertEqual(self.stop(session=OTHER), "")
         self.assertEqual(self.stop(), "")
+
+    def test_a_question_asked_after_a_cd_goes_to_the_session_that_asked(self):
+        # Claude Code gives hooks the folder the session started in, but not Bash
+        # commands, whose folder follows each `cd`.
+        self.env["CLAUDE_PROJECT_DIR"] = self.cwd
+        self.start()
+        other = os.path.join(os.path.dirname(self.cwd), "acme-shop")
+        os.mkdir(other)
+        added = self.tempo(
+            "add", "--title", "Which DB?", "--context", "C", "--option", "Postgres",
+            "--option", "SQLite", "--json", cwd=other,
+            env={"CLAUDE_PROJECT_DIR": "", "CLAUDE_CODE_SESSION_ID": SESSION},
+        )  # fmt: skip
+        # The user answers the question wherever it was filed.
+        project = json.loads(added)["project"]
+        with Store(connect(self.db)) as store:
+            store.answer(project, 1, "b", "Smaller")
+        self.assertIn("Q1 (Which DB?) answered (b) SQLite", self.prompt())
+        self.assertEqual(project, "shop")
 
     def test_an_answer_reaches_the_end_of_the_reply_once(self):
         self.ask_and_answer()

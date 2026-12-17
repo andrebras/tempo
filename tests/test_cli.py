@@ -1555,6 +1555,64 @@ class CliTest(DatabaseTest):
             self.assertNotIn("in Tempo:", reason)
 
 
+class SessionFolderTest(DatabaseTest):
+    """A session that `cd`s into another project still asks under its own: the folder it
+    started in, which its SessionStart hook records."""
+
+    def setUp(self):
+        super().setUp()
+        del os.environ["TEMPO_PROJECT"]
+        self.home = os.path.join(os.path.realpath(self.tmp.name), "oakshop")
+        self.away = os.path.join(os.path.realpath(self.tmp.name), "acme-shop")
+        os.mkdir(self.home)
+        os.mkdir(self.away)
+        before = os.getcwd()
+        os.chdir(self.away)  # Where Claude `cd`ed to.
+        self.addCleanup(os.chdir, before)
+        self.session = {"CLAUDE_CODE_SESSION_ID": "s-1", "CLAUDE_PID": "4242"}
+        with mock.patch.dict(os.environ, {"CLAUDE_PID": "4242"}):
+            start = {"session_id": "s-1", "cwd": self.home, "source": "startup"}
+            run("hook", "session-start", stdin=json.dumps(start))
+
+    def add(self, *args, **session):
+        options = ["--title", "Which way?", "--context", "Pick.", "--option", "L", "--option", "R"]
+        with mock.patch.dict(os.environ, session or self.session):
+            return run("add", *options, *args)[1]
+
+    def test_a_question_asked_after_a_cd_is_filed_under_the_sessions_project(self):
+        self.assertIn("Added Q1 in oakshop", self.add())
+        self.store.answer("oakshop", 1, "a")
+        with mock.patch.dict(os.environ, self.session):
+            self.assertIn("oakshop Q1 (Which way?) answered (a) L", run("inbox")[1])
+            self.assertEqual(cli.project_folder(), self.home)
+
+    def test_wait_takes_the_sessions_news_after_a_cd(self):
+        self.add()
+        self.store.answer("oakshop", 1, "b")
+        with mock.patch.dict(os.environ, self.session):
+            out = run("wait", "--timeout", "1", "--interval", "0.1")[1]
+        self.assertIn("oakshop Q1 (Which way?) answered (b) R", out)
+
+    def test_a_session_after_clear_keeps_its_folder(self):
+        # A new id in the same process, before or without its own start being recorded.
+        self.assertIn("in oakshop", self.add(CLAUDE_CODE_SESSION_ID="s-2", CLAUDE_PID="4242"))
+
+    def test_a_named_project_still_wins(self):
+        self.assertIn("in named", self.add("--project", "named"))
+        with mock.patch.dict(os.environ, {"TEMPO_PROJECT": "set"}):
+            self.assertIn("in set", self.add())
+
+    def test_without_a_recorded_session_the_current_folder_counts(self):
+        self.assertIn("in acme-shop", self.add(CLAUDE_CODE_SESSION_ID="other", CLAUDE_PID="1"))
+        self.assertIn("in acme-shop", self.add(CLAUDE_CODE_SESSION_ID=""))
+
+    def test_a_failed_record_still_sends_the_note(self):
+        with mock.patch.object(cli.Store, "see_session", side_effect=OSError("disk full")):
+            _, out, err = run("hook", "session-start", stdin='{"session_id": "s-3"}')
+        self.assertIn("hookSpecificOutput", out)
+        self.assertIn("session folder not recorded: disk full", err)
+
+
 class GitTest(DatabaseTest):
     """Runs real git commands in temporary folders. Git's own variables, set when the
     tests run from a git hook or `git rebase --exec`, would point those commands at the
