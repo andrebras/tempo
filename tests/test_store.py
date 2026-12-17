@@ -221,6 +221,19 @@ class ThreadTest(DatabaseTest):
             del entries[1:]
         self.assertEqual([entry["kind"] for entry in self.store.undelivered("demo")], ["dismiss"])
 
+    def test_a_dismissal_reopened_before_delivery_is_never_delivered(self):
+        self.add()
+        self.store.dismiss("demo", 1, "Never mind")
+        self.store.reopen("demo", 1)
+        self.assertEqual(self.store.undelivered("demo"), [])
+        self.assertEqual(self.store.take_undelivered("demo"), [])
+        # Dismissed again: only the new dismissal reaches Claude.
+        self.store.dismiss("demo", 1, "Really, never mind")
+        taken = self.store.take_undelivered("demo")
+        self.assertEqual(
+            [(e["kind"], e["body"]) for e in taken], [("dismiss", "Really, never mind")]
+        )
+
     def test_a_dismissal_typed_in_the_session_can_be_written_already_delivered(self):
         self.add()
         self.store.dismiss("demo", 1, delivered=True)
@@ -344,6 +357,22 @@ class ThreadTest(DatabaseTest):
         self.assertEqual(
             self.store.unanswered_follow_ups("demo", before="2026-01-01T09:00:00Z"), []
         )
+
+    def test_a_join_keeps_an_unanswered_follow_up_unanswered(self):
+        self.add(project="acme-shop")
+        self.add(project="oakshop")
+        self.at("2026-01-01T10:00:00Z", self.store.follow_up, "oakshop", 1, "Why?", delivered=True)
+
+        def unanswered():
+            found = self.store.unanswered_follow_ups("acme-shop", before="2026-01-01T11:00:00Z")
+            return [entry["number"] for entry in found]
+
+        # The note "Moved from oakshop Q1 ..." is written as Claude's context, but it is
+        # not Claude's reply: the follow-up still waits for one.
+        self.store.rename_project("oakshop", "acme-shop")
+        self.assertEqual(unanswered(), [2])
+        self.store.add_context("acme-shop", 2, "Because.")  # Claude replied.
+        self.assertEqual(unanswered(), [])
 
     def test_a_session_gets_only_its_own_news_while_the_asking_session_runs(self):
         self.add(session="mine", session_pid=101)
@@ -1148,6 +1177,20 @@ class StaleTest(DatabaseTest):
         self.assertFalse(claim("2026-01-08T00:00:01Z"))
         # A project with no row (no question ever asked) has nothing to nudge about.
         self.assertFalse(claim("2026-01-08T00:00:00Z", "empty"))
+
+    def test_a_renamed_or_joined_project_keeps_its_weekly_nudge(self):
+        def claim(when, project):
+            return self.at(when, self.store.claim_stale_nudge, project)
+
+        self.add(project="oakshop")
+        self.assertTrue(claim("2026-01-01T00:00:00Z", "oakshop"))
+        self.store.rename_project("oakshop", "Oak Shop")
+        self.assertFalse(claim("2026-01-02T00:00:00Z", "Oak Shop"))
+        # Joined into a project with questions that was never nudged: still this week's.
+        self.add(project="acme-shop")
+        self.store.rename_project("Oak Shop", "acme-shop")
+        self.assertFalse(claim("2026-01-03T00:00:00Z", "acme-shop"))
+        self.assertTrue(claim("2026-01-08T00:00:00Z", "acme-shop"))
 
     def test_a_nudge_already_given_this_week_is_refused_without_taking_the_lock(self):
         self.add()
