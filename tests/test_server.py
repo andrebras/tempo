@@ -378,6 +378,27 @@ class ServerTest(DatabaseTest):
         self.assertEqual(json.loads(data)["moved"], [{"from": 1, "to": 2}])
         self.assertEqual(json.loads(data)["projects"][0]["questions"], 2)
 
+    def test_no_other_site_may_show_the_page_in_a_frame(self):
+        # Framed by another site, the page could be overlaid to trick clicks, and clicks
+        # inside the frame carry this page's own Origin, so they pass the checks below.
+        port = self.port
+        for path, host in [
+            ("/", None),
+            ("/page.js", None),
+            ("/api/questions?status=open", None),
+            ("/", "evil.example:%d" % port),
+        ]:
+            with self.subTest(path=path, host=host):
+                connection = http.client.HTTPConnection("127.0.0.1", port)
+                connection.request("GET", path, headers={"Host": host or "127.0.0.1:%d" % port})
+                response = connection.getresponse()
+                response.read()
+                connection.close()
+                self.assertEqual(response.getheader("X-Frame-Options"), "DENY")
+                self.assertEqual(
+                    response.getheader("Content-Security-Policy"), "frame-ancestors 'none'"
+                )
+
     def test_refuses_other_hosts(self):
         for path in ["/", "/page.js", "/api/questions"]:
             with self.subTest(path=path):
