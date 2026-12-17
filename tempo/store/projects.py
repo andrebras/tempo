@@ -6,6 +6,8 @@ from __future__ import annotations
 import os
 import sqlite3
 import tempfile
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 
 from tempo.store import common
 from tempo.store.common import (
@@ -42,6 +44,10 @@ TEMPORARY = tuple(
 def temporary(path: str) -> bool:
     """Whether path is inside one of the system's temporary folders."""
     return any(path == root or path.startswith(root + os.sep) for root in TEMPORARY)
+
+
+# How long a session's starting folder is kept without the session starting again.
+SESSION_KEPT = timedelta(days=30)
 
 
 class ProjectStore(QuestionStore):
@@ -95,6 +101,52 @@ class ProjectStore(QuestionStore):
         while name in names:
             name, number = "%s %d" % (base, number), number + 1
         return name
+
+    # The folders Claude sessions started in
+
+    def see_session(
+        self,
+        session: str,
+        pid: int | None,
+        path: str,
+        alive: Callable[[int], bool] | None = None,
+    ) -> None:
+        """Remember the folder a Claude session started in, and the process it runs in.
+
+        A session resumed or cleared keeps its process, so the process's other sessions
+        are forgotten, and so are sessions whose process alive says has ended, or not
+        seen for SESSION_KEPT: a process id the system has since given to a new session
+        must not lead to an old folder."""
+        cutoff = (datetime.now(timezone.utc) - SESSION_KEPT).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._transaction():
+            self.db.execute(
+                "DELETE FROM sessions WHERE seen_at < ? OR (pid = ? AND id != ?)",
+                (cutoff, pid, session),
+            )
+            if alive:
+                ended = [
+                    (row["pid"],)
+                    for row in self.db.execute("SELECT DISTINCT pid FROM sessions WHERE pid > 0")
+                    if row["pid"] != pid and not alive(row["pid"])
+                ]
+                self.db.executemany("DELETE FROM sessions WHERE pid = ?", ended)
+            self.db.execute(
+                "INSERT INTO sessions (id, pid, path, seen_at) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT (id) DO UPDATE SET pid = excluded.pid, path = excluded.path,"
+                " seen_at = excluded.seen_at",
+                (session, pid, path, common.now()),
+            )
+
+    def session_path(self, session: str | None, pid: int | None = None) -> str | None:
+        """The folder a Claude session started in: by its id, else the folder last
+        recorded for its process (a subagent, or a session whose start was not recorded
+        under this id), else None."""
+        row = self.db.execute("SELECT path FROM sessions WHERE id = ?", (session,)).fetchone()
+        if row is None and pid is not None:
+            row = self.db.execute(
+                "SELECT path FROM sessions WHERE pid = ? ORDER BY seen_at DESC LIMIT 1", (pid,)
+            ).fetchone()
+        return str(row["path"]) if row else None
 
     def project_for(self, folder: str, path: str | None = None) -> str:
         """The project a folder is filed under; a folder never seen is its own project."""

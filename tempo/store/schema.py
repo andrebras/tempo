@@ -132,6 +132,15 @@ CREATE TABLE IF NOT EXISTS folders (
   first_commit TEXT,
   remote TEXT
 );
+-- The folder each Claude session started in, recorded by its SessionStart hook, so a
+-- question it asks after a `cd` into another project is still filed under its own. A
+-- table of its own, so an older Tempo still running on the database never reads it.
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  pid INTEGER,
+  path TEXT NOT NULL,
+  seen_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
   name TEXT PRIMARY KEY,
   value TEXT NOT NULL

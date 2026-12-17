@@ -854,6 +854,47 @@ class ProjectsTest(DatabaseTest):
         self.assertEqual(self.store.folders()[0]["project"], "webapp")
 
 
+class SessionFolderTest(DatabaseTest):
+    """The folder each Claude session started in, which its SessionStart hook records."""
+
+    def test_a_session_is_found_by_its_id_then_by_its_process(self):
+        self.store.see_session("s-1", 4242, "/x/oakshop")
+        self.assertEqual(self.store.session_path("s-1"), "/x/oakshop")
+        # Another id in the same process, such as a subagent's.
+        self.assertEqual(self.store.session_path("s-2", 4242), "/x/oakshop")
+        self.assertIsNone(self.store.session_path("s-2", 999))
+        self.assertIsNone(self.store.session_path(None))
+
+    def test_starting_again_updates_the_record(self):
+        self.store.see_session("s-1", 4242, "/x/oakshop")
+        self.store.see_session("s-1", 4343, "/x/acme-shop")
+        self.assertEqual(self.store.session_path("s-1"), "/x/acme-shop")
+        self.assertEqual(self.store.session_path("gone", 4343), "/x/acme-shop")
+
+    def test_a_process_keeps_only_its_latest_session_and_old_ones_go(self):
+        self.store.see_session("before-clear", 4242, "/x/oakshop")
+        self.store.db.execute(
+            "INSERT INTO sessions VALUES ('old', 77, '/x/old', '2020-01-01T00:00:00Z')"
+        )
+        self.store.see_session("after-clear", 4242, "/x/oakshop")
+        ids = [row["id"] for row in self.store.db.execute("SELECT id FROM sessions")]
+        self.assertEqual(ids, ["after-clear"])
+
+    def test_sessions_whose_process_ended_are_forgotten(self):
+        self.store.see_session("ended", 77, "/x/old")
+        self.store.see_session("running", 88, "/x/acme-shop")
+        self.store.see_session("s-1", 4242, "/x/oakshop", alive=lambda pid: pid == 88)
+        ids = [row["id"] for row in self.store.db.execute("SELECT id FROM sessions ORDER BY id")]
+        self.assertEqual(ids, ["running", "s-1"])
+        self.assertIsNone(self.store.session_path("new", 77))
+
+    def test_a_session_without_a_process_forgets_no_other(self):
+        self.store.see_session("s-1", None, "/x/oakshop")
+        self.store.see_session("s-2", None, "/x/acme-shop")
+        self.assertEqual(self.store.session_path("s-1"), "/x/oakshop")
+        self.assertEqual(self.store.session_path("s-2"), "/x/acme-shop")
+
+
 class RaceTest(DatabaseTest):
     """Another connection (a second tab, the page and the tempo command) writes between
     this store's checks and its own write."""
