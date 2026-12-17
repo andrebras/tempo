@@ -48,6 +48,10 @@ All notable changes to Tempo are listed here. The format follows
 - Rewording a question with new options but no new recommendation kept the recommended
   letter, which could then point at a different option. The recommendation now stays on
   the option with the same text, at its new letter, and is dropped if that option is gone.
+- When the page and the hooks of several Claude sessions wrote to the page log at the same
+  moment, just as it passed 1 MB, the full log could be lost: one moved it to
+  `server.log.1`, and the next moved the new, nearly empty log over it. Only one of them
+  moves the log now, and the full log is kept in `server.log.1`.
 
 ### Security
 

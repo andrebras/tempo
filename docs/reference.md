@@ -338,4 +338,5 @@ changed by a newer Tempo is refused until you update.
 
 The page log, `server.log`, sits next to the database. It gets one line per change made
 through the page and per hook run, never the text of a question or answer, and rolls over to
-`server.log.1` past about 1 MB.
+`server.log.1` past about 1 MB. An empty `server.log.lock` beside it makes sure only one
+process rolls it over when several log at once.
