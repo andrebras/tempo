@@ -412,7 +412,10 @@ class Board:
         if self.mode in TYPING:
             self._insert("".join(char for char in text if char == "\n" or char.isprintable()))
         elif self.mode == "normal":
-            self.message = ("Paste into a note (e after picking) or a follow-up (r).", "error")
+            self.message = (
+                "Pick an option (its letter) or press r for a follow-up, then paste.",
+                "error",
+            )
 
     def move(self, step: int) -> None:
         """j/k in the focused panel: another project, another question, or scroll."""

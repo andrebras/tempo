@@ -32,6 +32,9 @@ All notable changes to Tempo are listed here. The format follows
   note "Moved from … when … joined …" that a merge adds to each moved question counted as
   Claude's reply, so the Stop hook stopped sending Claude back to answer them. The note no
   longer counts.
+- In `tempo tui`, pasting with no note or follow-up open showed a hint to press `e` for a
+  note, but `e` picks option (e). The hint now says to pick an option or press `r`, then
+  paste.
 
 ### Security
 
