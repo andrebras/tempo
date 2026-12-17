@@ -196,7 +196,8 @@ merge the old project into the new one:
   and `k`, press `Enter`, then `y` (`n` or `Esc` cancels).
 
 The moved questions get new numbers after the other project's, and each gets a note with its
-old number, such as "Moved from tempo Q2 when tempo joined Tempo." A project with no questions
+old number, such as "Moved from tempo Q2 when tempo joined Tempo." The note isn't a reply
+from Claude, so a follow-up still waiting for one keeps waiting. A project with no questions
 leaves the list once its folders are gone; folders in the system's temporary folders, such as
 `/tmp`, are never remembered.
 

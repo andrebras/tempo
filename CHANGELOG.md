@@ -28,6 +28,10 @@ All notable changes to Tempo are listed here. The format follows
 - In `tempo tui`, moving to another question or clicking one just after the project was
   renamed or merged elsewhere (on the page, or in another `tempo tui`) closed the screen
   with an error. The screen now reloads and shows the project as it is.
+- Merging a project into another hid its follow-ups still waiting for Claude's reply. The
+  note "Moved from … when … joined …" that a merge adds to each moved question counted as
+  Claude's reply, so the Stop hook stopped sending Claude back to answer them. The note no
+  longer counts.
 
 ## [0.17.2] - 2026-12-15
 

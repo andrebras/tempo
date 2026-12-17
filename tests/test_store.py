@@ -358,6 +358,22 @@ class ThreadTest(DatabaseTest):
             self.store.unanswered_follow_ups("demo", before="2026-01-01T09:00:00Z"), []
         )
 
+    def test_a_join_keeps_an_unanswered_follow_up_unanswered(self):
+        self.add(project="acme-shop")
+        self.add(project="oakshop")
+        self.at("2026-01-01T10:00:00Z", self.store.follow_up, "oakshop", 1, "Why?", delivered=True)
+
+        def unanswered():
+            found = self.store.unanswered_follow_ups("acme-shop", before="2026-01-01T11:00:00Z")
+            return [entry["number"] for entry in found]
+
+        # The note "Moved from oakshop Q1 ..." is written as Claude's context, but it is
+        # not Claude's reply: the follow-up still waits for one.
+        self.store.rename_project("oakshop", "acme-shop")
+        self.assertEqual(unanswered(), [2])
+        self.store.add_context("acme-shop", 2, "Because.")  # Claude replied.
+        self.assertEqual(unanswered(), [])
+
     def test_a_session_gets_only_its_own_news_while_the_asking_session_runs(self):
         self.add(session="mine", session_pid=101)
         self.add(session="theirs", session_pid=202)
