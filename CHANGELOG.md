@@ -8,11 +8,62 @@ All notable changes to Tempo are listed here. The format follows
 
 ### Fixed
 
+- In the sidebar's popup, and in the sidebar outside tmux with a question open, pressing
+  Tab or Shift-Tab closed the screen with an error. Both keys now do nothing there, since
+  the sidebar has no other panel to move to.
+- A question dismissed and then reopened before Claude had heard of the dismissal still
+  reached Claude as dismissed, so Claude dropped a question that was open again. A
+  dismissal that has been reopened is no longer passed on.
+- Dragging over a question's text in the sidebar's popup could close the popup with an
+  error when the text held a joined emoji (such as 👩‍💻) or a letter with a separate accent
+  mark near the right edge. Even without the error, the copied text split joined emoji,
+  dropped letters under their accents and shifted the rest of the line. The copy now
+  matches what the screen shows.
+- Renaming a project, or merging it into another, forgot when its stale questions were
+  last named, so the next session could name them again in the same week. The project
+  now keeps the later of the two times.
+- The page's server answered a request whose body was nested thousands of levels deep
+  (such as 50,000 "[" in a row) with a server error, and wrote a long error trace to its
+  log. It now refuses such a body as invalid JSON, like any other unreadable body.
+- In `tempo tui`, moving to another question or clicking one just after the project was
+  renamed or merged elsewhere (on the page, or in another `tempo tui`) closed the screen
+  with an error. The screen now reloads and shows the project as it is.
+- Merging a project into another hid its follow-ups still waiting for Claude's reply. The
+  note "Moved from … when … joined …" that a merge adds to each moved question counted as
+  Claude's reply, so the Stop hook stopped sending Claude back to answer them. The note no
+  longer counts.
+- In `tempo tui`, pasting with no note or follow-up open showed a hint to press `e` for a
+  note, but `e` picks option (e). The hint now says to pick an option or press `r`, then
+  paste.
+- `/tempo:answer` refused a letter followed by a comma, full stop, colon or semicolon, or
+  written in brackets, such as `3b, keep it small`, `2a. ok`, `4 b: fine` or `5(b)`. It
+  said the option "(b,)" did not exist and recorded nothing. These now answer with the
+  option, and the text after the mark is kept as the note. Words such as "because" or
+  "e.g." are still not read as a letter. `/tempo:dive 3b, why?` now asks about option (b)
+  too.
+- `tempo answer 12b` failed with "invalid _number value: '12b'", although `tempo show 12b`
+  and `/tempo:answer 12b` take such a code, and the README says answering "12b" works.
+  `tempo answer` now takes a code, and the letter after it can be left out. Given both,
+  as in `tempo answer 12b a`, they must name the same option, or nothing is recorded.
+- Rewording a question with new options but no new recommendation kept the recommended
+  letter, which could then point at a different option. The recommendation now stays on
+  the option with the same text, at its new letter, and is dropped if that option is gone.
+- When the page and the hooks of several Claude sessions wrote to the page log at the same
+  moment, just as it passed 1 MB, the full log could be lost: one moved it to
+  `server.log.1`, and the next moved the new, nearly empty log over it. Only one of them
+  moves the log now, and the full log is kept in `server.log.1`.
 - An answer, follow-up or dismissal typed with `/tempo:answer`, `/tempo:dive` or
   `/tempo:dismiss` in one Claude session never reached the session that asked the question,
   even while that session still ran. It now goes to the asking session too, and the session
   where you typed it says so. When that session asked the question itself, or the asking
   session has ended, nothing changes: the session where you typed it handles it.
+
+### Security
+
+- Another website open in your browser could show Tempo's page inside its own, in a frame,
+  hidden under something else, and trick you into clicking an answer. The page refused
+  answers sent by other websites, but clicks inside the frame count as the page's own. Its
+  server now tells the browser never to show the page in another site's frame.
 
 ## [0.17.2] - 2026-12-15
 

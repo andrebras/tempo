@@ -124,10 +124,10 @@ class QuestionStore(StoreBase):
                 raise QuestionError("Archived questions cannot be reworded")
             goals = self._goal_change(question, goal, start_here, clear_start_here)
             current = self._current_version(question["id"])
-            lettered = _letter(options) if options is not None else json.loads(current["options"])
+            old_options = json.loads(current["options"])
+            lettered = _letter(options) if options is not None else old_options
             if recommended is None and lettered is not None:
-                letters = [option["letter"] for option in lettered]
-                recommended = current["recommended"] if current["recommended"] in letters else None
+                recommended = _follow_recommended(current["recommended"], old_options, lettered)
             recommended = _recommended(recommended, lettered)
             version = current["version"] + 1
             self._insert_version(
@@ -571,6 +571,13 @@ def _letter(options: Sequence[str | None] | None) -> Options:
     if len(texts) > 26:
         raise QuestionError("A question can have at most 26 options")
     return [{"letter": letter, "text": text} for letter, text in zip(string.ascii_lowercase, texts)]
+
+
+def _follow_recommended(recommended: str | None, old: Options | None, new: Options) -> str | None:
+    """The letter that the recommended option has among the new options: the first option
+    with the same text, or None when no option has that text any more."""
+    text = next((o["text"] for o in old or [] if o["letter"] == recommended), None)
+    return next((o["letter"] for o in new if o["text"] == text), None)
 
 
 def _goal(goal: str | None) -> str | None:
