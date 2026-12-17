@@ -179,6 +179,7 @@ save.
 tempo list                                # the project's open questions
 tempo show 12                             # one question, with its options and thread
 tempo answer 12 b                         # answer Q12 with option (b)
+tempo answer 12b                          # the same, as a code
 tempo answer 61 yes                       # or name the option by its text
 tempo answer 12 b --note "Keep it small"  # with a note
 tempo reply 12 "What would (c) cost?"     # ask for more context (a follow-up)

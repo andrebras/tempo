@@ -28,7 +28,7 @@ Commands for you:
 
 | Command | What it does |
 | --- | --- |
-| `tempo answer <n> <letter>` | Answer a question (`--note "…"`). The option may also be named by its text, such as `tempo answer 61 yes`; a valid letter wins. `--version 2` answers only if the question is still at that version (below) |
+| `tempo answer <n> <letter>` | Answer a question (`--note "…"`). A code such as `tempo answer 12b` carries the letter, so the letter can be left out; given both, they must name the same option. The option may also be named by its text, such as `tempo answer 61 yes`; a valid letter wins. `--version 2` answers only if the question is still at that version (below) |
 | `tempo reply <n> "…"` | Ask for more context (a follow-up) |
 | `tempo dismiss <n>` | Close an open question that no longer matters, without answering it (`--note "…"` says why). It moves to Archived, marked dismissed, and Claude is told, so it doesn't wait on it or ask it again |
 | `tempo tui` | The full-screen terminal view (see [`tempo tui`](#tempo-tui)) |
