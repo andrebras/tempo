@@ -2,6 +2,7 @@ import http.client
 import io
 import json
 import os
+import sys
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
@@ -147,6 +148,17 @@ class ServerTest(DatabaseTest):
         self.assertEqual((status, reply["error"]), (400, "Invalid Content-Length"))
         status, reply = self.post_raw("/api/questions/demo/1/answer", b'{"choice": "a"')
         self.assertEqual((status, reply["error"]), (400, "Invalid JSON"))
+        self.assertEqual(self.store.get("demo", 1)["status"], "open")
+
+    def test_a_body_nested_too_deeply_is_refused_as_invalid_json(self):
+        # Python's JSON reader gives up on deep nesting with a RecursionError, not a
+        # ValueError: it must still be a bad request, not a server error with a traceback.
+        log = mock.patch("sys.stderr", io.StringIO())
+        log.start()
+        self.addCleanup(log.stop)
+        status, reply = self.post_raw("/api/questions/demo/1/answer", b"[" * 50_000)
+        self.assertEqual((status, reply["error"]), (400, "Invalid JSON"))
+        self.assertEqual(sys.stderr.getvalue(), "")
         self.assertEqual(self.store.get("demo", 1)["status"], "open")
 
     def test_an_unexpected_error_answers_with_a_json_500(self):
@@ -365,6 +377,27 @@ class ServerTest(DatabaseTest):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(data)["moved"], [{"from": 1, "to": 2}])
         self.assertEqual(json.loads(data)["projects"][0]["questions"], 2)
+
+    def test_no_other_site_may_show_the_page_in_a_frame(self):
+        # Framed by another site, the page could be overlaid to trick clicks, and clicks
+        # inside the frame carry this page's own Origin, so they pass the checks below.
+        port = self.port
+        for path, host in [
+            ("/", None),
+            ("/page.js", None),
+            ("/api/questions?status=open", None),
+            ("/", "evil.example:%d" % port),
+        ]:
+            with self.subTest(path=path, host=host):
+                connection = http.client.HTTPConnection("127.0.0.1", port)
+                connection.request("GET", path, headers={"Host": host or "127.0.0.1:%d" % port})
+                response = connection.getresponse()
+                response.read()
+                connection.close()
+                self.assertEqual(response.getheader("X-Frame-Options"), "DENY")
+                self.assertEqual(
+                    response.getheader("Content-Security-Policy"), "frame-ancestors 'none'"
+                )
 
     def test_refuses_other_hosts(self):
         for path in ["/", "/page.js", "/api/questions"]:

@@ -40,6 +40,28 @@ class ParsingTest(DatabaseTest):
         ):
             self.assertEqual(slash.split_answer(self.question, rest), expected, rest)
 
+    def test_a_letter_followed_by_punctuation_keeps_the_note(self):
+        for rest, expected in (
+            ("b, keep it small", ("b", "keep it small")),
+            ("a. ok, fine.", ("a", "ok, fine.")),
+            (" b: fine", ("b", "fine")),
+            (" a; later", ("a", "later")),
+            ("b,", ("b", "")),
+            ("(b)", ("b", "")),
+            (" (a) keep it", ("a", "keep it")),
+        ):
+            self.assertEqual(slash.split_answer(self.question, rest), expected, rest)
+
+    def test_a_word_or_an_abbreviation_is_not_a_letter(self):
+        question = self.add(options=["One", "Two", "Three", "Four", "Five"])
+        for rest, expected in (
+            (" because it's simpler", ("because", "it's simpler")),
+            (" e.g. the first", ("e.g.", "the first")),
+            (" a.m. works", ("a.m.", "works")),
+            (" (a lot more)", ("(a", "lot more)")),
+        ):
+            self.assertEqual(slash.split_answer(question, rest), expected, rest)
+
     def test_an_option_by_its_text(self):
         for rest, expected in (
             (" yes", ("a", "")),
@@ -115,6 +137,20 @@ class SlashCommandTest(DatabaseTest):
         self.assertEqual(run("hook", "user-prompt-submit", stdin="{}")[1], "")
         self.assertEqual(run("inbox")[1], "Nothing new from the user.\n")
 
+    def test_answer_takes_a_letter_followed_by_punctuation(self):
+        for typed in (
+            "b, keep it small",
+            "b. keep it small",
+            " b: keep it small",
+            "(b) keep it small",
+        ):
+            number = self.add(title="Left or right?")["number"]
+            code, out, _ = self.slash("answer", "%d%s" % (number, typed))
+            self.assertEqual(code, 0, typed)
+            self.assertIn("(b) Right", out, typed)
+            self.assertIn("Note: keep it small", out, typed)
+            self.assertEqual(self.store.get("demo", number)["status"], "answered", typed)
+
     def test_answer_names_the_version_it_answered_once_reworded(self):
         self.store.reword("demo", 1, "Clearer", title="Left or right, by car?")
         code, out, _ = self.slash("answer", "1 b")
@@ -151,6 +187,8 @@ class SlashCommandTest(DatabaseTest):
         self.assertIn(": why not b?", out)
         code, out, _ = self.slash("dive", "1b")
         self.assertIn(": About (b) Right: Tell me more.", out)
+        code, out, _ = self.slash("dive", "1b, why?")
+        self.assertIn(": About (b) Right: why?", out)
         self.assertEqual(run("inbox")[1], "Nothing new from the user.\n")
 
     def test_dismiss_records_it_already_delivered_with_an_optional_note(self):

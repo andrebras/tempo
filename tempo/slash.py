@@ -27,8 +27,14 @@ from tempo.store import Option, Question, QuestionError, Store, connect, setting
 
 # What the user may type after the command, before anything else: 57, Q57, q57.
 NUMBER = re.compile(r"\s*q?(\d+)(.*)", re.IGNORECASE | re.DOTALL)
-# A letter on its own after the number: "57a", "57 a", "57 a)", "57a) note".
-LETTER = re.compile(r"\s*([a-z])(?:\)|(?=\s)|$)(.*)", re.IGNORECASE | re.DOTALL)
+# A letter on its own after the number: "57a", "57 a", "57 a)", "57a) note", "57(a)", and
+# with a mark between it and the note: "57a, note", "57a. note", "57 a: note". The mark
+# must end the word, so "e.g." and "a.m." stay words, and a "(" needs its ")".
+LETTER = re.compile(
+    r"\s*(?P<open>\()?(?P<letter>[a-z])"
+    r"(?(open)\)[.,:;]?|(?:\)|[.,:;](?=\s|$)|(?=\s)|$))(?P<note>.*)",
+    re.IGNORECASE | re.DOTALL,
+)
 TRAILING = string.punctuation + string.whitespace
 # The follow-up /tempo:dive records when the user types only the number.
 DEFAULT_FOLLOW_UP = "Tell me more."
@@ -101,12 +107,12 @@ def slash_dive(store: Store, project: str, typed: str) -> str:
     # Only a letter typed against the number ("57b") names an option: "57 a lot more"
     # is a follow-up that happens to start with "a".
     glued = LETTER.match(rest) if rest[:1].isalpha() else None
-    option = _option(question, glued.group(1)) if glued else None
+    option = _option(question, glued.group("letter")) if glued else None
     if glued and option:
         body = "About (%s) %s: %s" % (
             option["letter"],
             option["text"],
-            glued.group(2).strip() or DEFAULT_FOLLOW_UP,
+            glued.group("note").strip() or DEFAULT_FOLLOW_UP,
         )
     question = store.follow_up(project, number, body or DEFAULT_FOLLOW_UP, delivered=True)
     return "Recorded your follow-up on %s in %s (%s): %s\n\n%s" % (
@@ -167,13 +173,13 @@ def split_number(typed: str) -> tuple[int, str]:
 
 
 def split_answer(question: Question, rest: str) -> tuple[str, str]:
-    """The option letter and the note in what follows the number: a letter ("a",
-    "a)"), or the start of an option's text ("yes keep it" on a Yes/No question). A valid
-    letter wins over an option's text. Text that names no option is passed on as it was,
+    """The option letter and the note in what follows the number: a letter ("a", "a)",
+    "(a)", "a,"), or the start of an option's text ("yes keep it" on a Yes/No question). A
+    valid letter wins over an option's text. Text that names no option is passed on as it was,
     so the store says the option does not exist."""
     letter = LETTER.match(rest)
-    if letter and _option(question, letter.group(1)):
-        return letter.group(1).lower(), letter.group(2).strip()
+    if letter and _option(question, letter.group("letter")):
+        return letter.group("letter").lower(), letter.group("note").strip()
     found = [
         (option["letter"], rest.strip()[len(_text(option)) :])
         for option in question["options"]
@@ -182,7 +188,7 @@ def split_answer(question: Question, rest: str) -> tuple[str, str]:
     if len(found) == 1:
         return found[0][0], found[0][1].lstrip(TRAILING).strip()
     if letter:
-        return letter.group(1).lower(), letter.group(2).strip()
+        return letter.group("letter").lower(), letter.group("note").strip()
     if not rest.strip():
         raise QuestionError("Give the option's letter, such as %sa" % question["label"])
     word = rest.split()[0]

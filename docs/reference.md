@@ -17,7 +17,7 @@ Commands for Claude:
 | `tempo withdraw <n> --note "…"` | Close an open question that no longer matters, saying why. It moves to Archived, marked withdrawn with the reason; the user can reopen it |
 | `tempo stale` | List the stale questions: open ones with no news for 14 days or more, the oldest first (see [Stale questions](#stale-questions)). `--json` for scripts |
 | `tempo checked <n>` | Mark an open question checked and still valid, so it isn't stale again for 14 days. It doesn't count as news |
-| `tempo reword <n> --note "…"` | Save a new version of a question; reopens it if it was answered |
+| `tempo reword <n> --note "…"` | Save a new version of a question; reopens it if it was answered. `--option` replaces all options; without `--recommended`, the recommendation stays on the option with the same text, at its new letter, and is dropped if no option has that text any more |
 | `tempo goal <n> "…"` | Set a question's goal (`""` removes it). `--start-here "…"`, `--no-start-here` |
 | `tempo archive` | Archive the answered questions now (they also archive by themselves 7 days after their latest answer) |
 | `tempo set-next <n>` | Continue numbering from an older list |
@@ -28,7 +28,7 @@ Commands for you:
 
 | Command | What it does |
 | --- | --- |
-| `tempo answer <n> <letter>` | Answer a question (`--note "…"`). The option may also be named by its text, such as `tempo answer 61 yes`; a valid letter wins. `--version 2` answers only if the question is still at that version (below) |
+| `tempo answer <n> <letter>` | Answer a question (`--note "…"`). A code such as `tempo answer 12b` carries the letter, so the letter can be left out; given both, they must name the same option. The option may also be named by its text, such as `tempo answer 61 yes`; a valid letter wins. `--version 2` answers only if the question is still at that version (below) |
 | `tempo reply <n> "…"` | Ask for more context (a follow-up) |
 | `tempo dismiss <n>` | Close an open question that no longer matters, without answering it (`--note "…"` says why). It moves to Archived, marked dismissed, and Claude is told, so it doesn't wait on it or ask it again |
 | `tempo tui` | The full-screen terminal view (see [`tempo tui`](#tempo-tui)) |
@@ -52,7 +52,7 @@ Claude Code refuses when Claude tries.
 | --- | --- |
 | `/tempo:list` | This project's open questions |
 | `/tempo:show 57` | One question with its options and thread (`57b` works too) |
-| `/tempo:answer 57a [note]` | Answer with option (a), with an optional note. `57 a`, `Q57a` and `Q57 a)` work too, and so does the start of the option's text, such as `61 yes` |
+| `/tempo:answer 57a [note]` | Answer with option (a), with an optional note. `57 a`, `Q57a`, `Q57 a)` and `57(a)` work too, as does a mark after the letter before the note (`57a, note`, `57a. note`, `57 a: note`), and so does the start of the option's text, such as `61 yes` |
 | `/tempo:dive 57 [follow-up]` | Ask for more; without text it asks "Tell me more.", and `57b` asks about option (b) |
 | `/tempo:dismiss 57 [note]` | Close the question without answering it, because it no longer matters, with an optional note saying why. It moves to Archived, and you can reopen it |
 | `/tempo:tidy` | Has Claude check every stale question in the project now (see [Stale questions](#stale-questions)) |
@@ -149,7 +149,7 @@ Claude as the reason. The question moves to Archived, and the page moves on to t
 question. In Archived, a dismissed question is marked "Dismissed", and one Claude closed with
 `tempo withdraw` is marked "Withdrawn by Claude"; the question shows your note or Claude's
 reason, and its thread shows when it was dismissed and reopened. **Reopen to answer** opens it
-again.
+again. If you reopen it before Claude has heard of the dismissal, Claude is never told about it.
 
 ## Stale questions
 
@@ -158,7 +158,8 @@ context) and no check by Claude for 14 days or more. The code, the plan or anoth
 may have settled it in the meantime.
 
 When a session starts in a project with stale questions, the SessionStart hook names up to
-five of them, the oldest first, at most once a week per project. Claude checks each
+five of them, the oldest first, at most once a week per project (renaming or merging a
+project keeps its week). Claude checks each
 against the repo (code, branches, pull requests) and its thread, without holding up your
 request:
 
@@ -195,7 +196,8 @@ merge the old project into the new one:
   and `k`, press `Enter`, then `y` (`n` or `Esc` cancels).
 
 The moved questions get new numbers after the other project's, and each gets a note with its
-old number, such as "Moved from tempo Q2 when tempo joined Tempo." A project with no questions
+old number, such as "Moved from tempo Q2 when tempo joined Tempo." The note isn't a reply
+from Claude, so a follow-up still waiting for one keeps waiting. A project with no questions
 leaves the list once its folders are gone; folders in the system's temporary folders, such as
 `/tmp`, are never remembered.
 

@@ -23,7 +23,7 @@ from tempo.tui.model import (
     layout,
     waiting_on_claude,
 )
-from tempo.tui.text import Line, cell_width, clip, plain, wrap
+from tempo.tui.text import Line, _widths, cell_width, clip, plain, wrap
 
 TITLES = {"projects": "Projects", "questions": "Questions", "detail": "Detail"}
 HINTS = {
@@ -76,12 +76,23 @@ class TextCanvas:
     def put(self, y: int, x: int, text: str, style: str = "") -> None:
         if not 0 <= y < self.height:
             return
-        for char in text:
-            size = cell_width(char)
+        # The cell the last character went into, for the ones that take no room.
+        last: int | None = None
+        # Measured as a whole, as wrap and clip do: a joined emoji takes two cells, not two
+        # per part.
+        for char, size in zip(text, _widths(text)):
+            if size == 0:
+                # A combining accent, a joiner or a joined part goes with the character
+                # before it, as a terminal shows it.
+                if last is not None:
+                    self.cells[y][last] += char
+                continue
             if x + size > self.width:
                 break
+            last = None
             if x >= 0:
                 self.cells[y][x] = char
+                last = x
                 # A wide character fills the next cell too.
                 if size == 2:
                     self.cells[y][x + 1] = ""

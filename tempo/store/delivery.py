@@ -62,8 +62,9 @@ class DeliveryStore(StoreBase):
             )
 
     def _undelivered(self, project: str | None) -> Entries:
-        """The user's entries not handed over yet, and their dismissals as entries of kind
-        "dismiss" (their ids are the dismissals' own), in the order they were made."""
+        """The user's entries not handed over yet, and their dismissals that still stand as
+        entries of kind "dismiss" (their ids are the dismissals' own), in the order they
+        were made."""
         sql = (
             "SELECT e.*, q.project, q.number, q.session AS owner,"
             " q.session_pid AS owner_pid FROM entries e"
@@ -75,6 +76,9 @@ class DeliveryStore(StoreBase):
             " q.session_pid AS owner_pid FROM dismissals d"
             " JOIN questions q ON q.id = d.question_id"
             " WHERE d.author = 'user' AND d.delivered_at IS NULL"
+            # A dismissal the user reopened before Claude heard of it is no news: the
+            # question is open again.
+            " AND d.reopened_at IS NULL"
         )
         params: Names = []
         # Only None means every project: an empty name (a session in "/") is no project.
@@ -113,7 +117,8 @@ class DeliveryStore(StoreBase):
     ) -> Entries:
         """The latest follow-up of each question in the project, open or answered, that
         reached Claude before the given time with nothing after it: no context or reword
-        from Claude, and no answer from the user. With a session, only those of the
+        from Claude (a join's note that the question moved doesn't count), and no answer
+        from the user. With a session, only those of the
         questions meant for it (see the module's note)."""
         rows = self.db.execute(
             "SELECT e.*, q.project, q.number, q.session AS owner,"
@@ -124,9 +129,11 @@ class DeliveryStore(StoreBase):
             " AND kind = 'followup' AND author = 'user')"
             " AND e.delivered_at < ?"
             " AND NOT EXISTS (SELECT 1 FROM entries c WHERE c.question_id = q.id"
-            " AND c.kind != 'followup' AND c.id > e.id)"
+            " AND c.kind != 'followup' AND c.id > e.id"
+            # A join's note that the question moved is no reply.
+            " AND NOT (c.kind = 'context' AND c.author = 'claude' AND c.body LIKE ?))"
             " ORDER BY q.number",
-            (project, before),
+            (project, before, common.MOVE_NOTE_LIKE),
         )
         entries = [dict(_entry_dict(row), **_where(row)) for row in rows]
         return _for_session(entries, session, running, pid)
