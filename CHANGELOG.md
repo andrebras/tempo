@@ -19,6 +19,9 @@ All notable changes to Tempo are listed here. The format follows
   mark near the right edge. Even without the error, the copied text split joined emoji,
   dropped letters under their accents and shifted the rest of the line. The copy now
   matches what the screen shows.
+- Renaming a project, or merging it into another, forgot when its stale questions were
+  last named, so the next session could name them again in the same week. The project
+  now keeps the later of the two times.
 
 ## [0.17.2] - 2026-12-15
 

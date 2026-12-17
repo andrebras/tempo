@@ -158,7 +158,8 @@ context) and no check by Claude for 14 days or more. The code, the plan or anoth
 may have settled it in the meantime.
 
 When a session starts in a project with stale questions, the SessionStart hook names up to
-five of them, the oldest first, at most once a week per project. Claude checks each
+five of them, the oldest first, at most once a week per project (renaming or merging a
+project keeps its week). Claude checks each
 against the repo (code, branches, pull requests) and its thread, without holding up your
 request:
 
