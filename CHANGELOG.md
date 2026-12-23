@@ -6,6 +6,12 @@ All notable changes to Tempo are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- When a session starts, Tempo now names any session in the same project that still runs
+  a Tempo older than 0.17.2 (its folder, version and wait process), and Claude asks you
+  to restart it. Such a session takes answers meant for other sessions.
+
 ### Fixed
 
 - A session started before 0.17.2 keeps running its older Tempo, whose background wait
