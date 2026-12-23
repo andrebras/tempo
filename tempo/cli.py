@@ -1350,6 +1350,8 @@ def run_hook(args: argparse.Namespace) -> int:
     try:
         override = setting("PROJECT")
         project = override or project_name(cwd, record=True)
+        if args.event == "session-start":
+            note = "\n".join(part for part in (note, older_sessions_note(project)) if part)
         # The restart line goes out with the rest, in the same capped text.
         room = HOOK_TEXT_LIMIT - len(note) - 1 if note else HOOK_TEXT_LIMIT
         if args.event == "session-start":
@@ -1568,6 +1570,65 @@ def _fitting(
         lines.append(item)
         used += len(item) + 1
     return lines, len(items)
+
+
+# How many older sessions the warning names with their folder: finding a process's folder
+# can take a moment, and the SessionStart hook has ten seconds in all.
+OLDER_NAMED = 3
+CACHED_VERSION = re.compile(r"/(\d+\.\d+\.\d+)/tempo/__main__\.py ")
+
+
+def older_sessions_note(project: str) -> str:
+    """A line naming the sessions in the project that still run the hook wait of a Tempo
+    older than 0.17.2, which takes every answer in the project, whoever asked. Found from
+    the wait markers next to the database (see _older_hook_wait). Any problem means no
+    line."""
+    try:
+        waits = _wait_processes()
+        if not waits:
+            return ""
+        folder = os.path.dirname(_db_path())
+        older = []
+        for name in sorted(os.listdir(folder)):
+            if not (name.startswith("wait-") and name.endswith(".json")):
+                continue
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                with open(os.path.join(folder, name), encoding="utf-8") as file:
+                    marker = json.load(file)
+                pid = int(marker["pid"])
+                if marker.get("project") in (None, project) and _older_hook_wait(
+                    marker, waits.get(pid)
+                ):
+                    older.append(pid)
+        if not older:
+            return ""
+        named = []
+        for pid in older[:OLDER_NAMED]:
+            version = CACHED_VERSION.search(waits[pid])
+            details = [
+                _process_cwd(pid) or "",
+                "Tempo %s" % version.group(1) if version else "",
+                "wait process %d" % pid,
+            ]
+            named.append(", ".join(detail for detail in details if detail))
+        if len(older) > OLDER_NAMED:
+            named.append("%d more" % (len(older) - OLDER_NAMED))
+    except Exception as error:
+        print("tempo: older sessions not checked: %s" % error, file=sys.stderr)
+        return ""
+    one = len(older) == 1
+    return (
+        "%s in this project (%s) %s a Tempo older than 0.17.2, which takes answers meant for"
+        " other sessions, this one included. Tell the user to restart %s: `/exit` in %s,"
+        " then `claude --resume`."
+        % (
+            "A session started earlier" if one else "%d sessions started earlier" % len(older),
+            "; ".join(named),
+            "runs" if one else "run",
+            "it" if one else "them",
+            "that session" if one else "each",
+        )
+    )
 
 
 def restart_note(session_id: object) -> str:

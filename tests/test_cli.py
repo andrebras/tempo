@@ -1323,6 +1323,47 @@ class CliTest(DatabaseTest):
         self.older_marker(os.getpid(), WAIT)
         self.assertTrue(cli.wait_running("demo", "mine"))
 
+    def session_start_note(self):
+        with mock.patch.object(cli, "start_server", return_value=False):
+            _, out, _ = run("hook", "session-start", stdin="{}")
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+    def test_a_new_session_names_older_sessions_taking_its_answers(self):
+        older = "/usr/bin/python3 /cache/tempo/tempo/0.16.1/tempo/__main__.py hook wait"
+        self.older_marker(4001, older)
+        with mock.patch.object(cli, "_process_cwd", return_value="/work/shop"):
+            note = self.session_start_note()
+        self.assertIn(
+            "A session started earlier in this project (/work/shop, Tempo 0.16.1, wait process"
+            " 4001) runs a Tempo older than 0.17.2, which takes answers meant for other"
+            " sessions, this one included. Tell the user to restart it: `/exit` in that"
+            " session, then `claude --resume`.",
+            note,
+        )
+
+    def test_only_older_hook_waits_of_this_project_are_named(self):
+        self.older_marker(4001, WAIT)  # An older `tempo wait` in a shell.
+        self.marker(4002, session=None)  # This Tempo's own marker.
+        self.marker(4003, session="theirs")
+        with open(os.path.join(self.tmp.name, "wait-4004.json"), "w") as file:
+            json.dump({"pid": 4004, "project": "other"}, file)
+        self.waits[4004] = HOOK_WAIT
+        self.waits[4002] = self.waits[4003] = HOOK_WAIT
+        self.assertNotIn("older than 0.17.2", self.session_start_note())
+
+    def test_many_older_sessions_are_counted_past_the_first_few(self):
+        for pid in range(4001, 4006):
+            self.older_marker(pid, HOOK_WAIT)
+        with mock.patch.object(cli, "_process_cwd", return_value=None) as cwd:
+            note = self.session_start_note()
+        self.assertEqual(cwd.call_count, cli.OLDER_NAMED)
+        self.assertIn(
+            "5 sessions started earlier in this project (wait process 4001; wait process"
+            " 4002; wait process 4003; 2 more) run a Tempo older than 0.17.2",
+            note,
+        )
+        self.assertIn("Tell the user to restart them: `/exit` in each", note)
+
     def test_an_older_marker_counts_when_ps_cannot_tell_its_command(self):
         self.older_marker(os.getpid(), HOOK_WAIT)
         with mock.patch.object(cli, "_wait_processes", return_value=None):
