@@ -91,7 +91,9 @@ what you type with `/tempo:answer`, `/tempo:dive` or `/tempo:dismiss` in another
 that session shows it, and the session that asked gets it too. Long lists are
 cut to fit what Claude Code shows of a hook; `tempo inbox` and `tempo list` print the rest. A Tempo problem never blocks your prompt or the
 session: the error goes to the page log. After you update Tempo, restart open sessions (for
-example with `claude --continue`); a session with older hooks says so once.
+example with `claude --continue`); a session with older hooks says so once. Restart sessions
+started before 0.17.2 above all: their hooks and wait take every answer in the project,
+whoever asked.
 
 ## The page server
 

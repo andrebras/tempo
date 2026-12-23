@@ -4,6 +4,17 @@ All notable changes to Tempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A session started before 0.17.2 keeps running its older Tempo, whose background wait
+  takes every answer in the project, whoever asked. A newer session in the same project
+  took that wait for its own and started none, so its answers could reach the older
+  session instead. A newer session now always starts a wait of its own. The older session
+  can still take the answer first: restart every session started before 0.17.2 (`/exit`,
+  then `claude --resume`).
+
 ## [0.17.3] - 2026-12-17
 
 ### Fixed
