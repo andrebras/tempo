@@ -1104,8 +1104,10 @@ def wait_running(project: str, session: str | None = None) -> bool:
     since been given to a process that is not a wait.
 
     With a session, a wait covers it when it waits for that session, or for no session
-    in particular (a `tempo wait` in the user's own shell, or an older Tempo's wait): each
-    Claude session in a project has a wait of its own, for its own questions' news.
+    in particular (a `tempo wait` in the user's own shell): each Claude session in a
+    project has a wait of its own, for its own questions' news. A hook wait of a Tempo
+    older than 0.17.2 never covers a session: it runs for a session that started before
+    the update, and its news is not this session's. Its marker has no "session" key at all.
 
     A wait that left no marker here (one from an install older than markers, or one
     whose database, and so its markers, are in another folder) counts for the project it
@@ -1132,6 +1134,7 @@ def wait_running(project: str, session: str | None = None) -> bool:
             running = running or (
                 marker.get("project") in (None, project)
                 and marker.get("session") in (None, session)
+                and not (session and _older_hook_wait(marker, (waits or {}).get(pid)))
             )
         else:
             with contextlib.suppress(OSError):
@@ -1142,6 +1145,14 @@ def wait_running(project: str, session: str | None = None) -> bool:
     return running or any(
         _unmarked_project(pid, command) in (None, project) for pid, command in unmarked.items()
     )
+
+
+def _older_hook_wait(marker: dict[str, Any], command: str | None) -> bool:
+    """Whether a wait's marker was left by the hook wait of a Tempo older than 0.17.2.
+    Those markers have no "session" key; a `tempo wait` run in a shell has no "hook" in
+    its command. When ps cannot be run, the command is unknown and the wait still counts,
+    as before."""
+    return "session" not in marker and bool(command and HOOK_WAIT_COMMAND.search(command))
 
 
 def _unmarked_project(pid: int, command: str) -> str | None:
@@ -1205,6 +1216,7 @@ def _process_cwd(pid: int) -> str | None:
 # start_server runs `python3 -m tempo serve …`.
 TEMPO_COMMAND = r"(?:^|\s)(?:-m tempo|\S*/tempo/__main__\.py) %s(?:\s|$)"
 WAIT_COMMAND = re.compile(TEMPO_COMMAND % "(?:hook )?wait")
+HOOK_WAIT_COMMAND = re.compile(TEMPO_COMMAND % "hook wait")
 SERVE_COMMAND = re.compile(TEMPO_COMMAND % "serve")
 
 

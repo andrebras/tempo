@@ -1305,6 +1305,29 @@ class CliTest(DatabaseTest):
         self.marker(os.getpid(), session=None)
         self.assertTrue(cli.wait_running("demo", "mine"))
 
+    def older_marker(self, pid, command):
+        """Leave the marker a Tempo older than 0.17.2 writes: no "session" key at all."""
+        with open(os.path.join(self.tmp.name, "wait-%d.json" % pid), "w") as file:
+            json.dump({"pid": pid, "project": "demo"}, file)
+        self.waits[pid] = command
+
+    def test_an_older_tempos_hook_wait_does_not_cover_a_session(self):
+        # A session started before 0.17.2 runs the old hook wait, which takes every
+        # answer in the project. The newer session must still start a wait of its own.
+        self.older_marker(os.getpid(), HOOK_WAIT)
+        self.assertFalse(cli.wait_running("demo", "mine"))
+        # Without a session, as before: the project has a wait.
+        self.assertTrue(cli.wait_running("demo"))
+
+    def test_an_older_tempos_wait_in_a_shell_still_covers_a_session(self):
+        self.older_marker(os.getpid(), WAIT)
+        self.assertTrue(cli.wait_running("demo", "mine"))
+
+    def test_an_older_marker_counts_when_ps_cannot_tell_its_command(self):
+        self.older_marker(os.getpid(), HOOK_WAIT)
+        with mock.patch.object(cli, "_wait_processes", return_value=None):
+            self.assertTrue(cli.wait_running("demo", "mine"))
+
     def test_add_records_the_claude_session_that_asks(self):
         session = {"CLAUDE_CODE_SESSION_ID": "s-1", "CLAUDE_PID": "4242"}
         with mock.patch.dict(os.environ, session):
